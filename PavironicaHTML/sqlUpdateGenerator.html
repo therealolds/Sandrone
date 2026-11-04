@@ -21,7 +21,7 @@
       label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
       input[type=text],select,textarea{background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 8px;font-family:inherit;font-size:14px}
       textarea{width:100%;min-height:220px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-size:12px}
-      .btn{background:linear-gradient(90deg,var(--accent),var(--accent-2));border:none;color:#002b36;font-weight:600;padding:8px 14px;border-radius:8px;cursor:pointer}
+      .btn{background:var(--accent);border:none;color:#0a1628;font-weight:600;padding:8px 14px;border-radius:8px;cursor:pointer}
       .btn:disabled{opacity:.6;cursor:not-allowed}
       .muted{color:var(--muted)}
       .preview{display:flex;flex-direction:column;gap:8px;font-size:12px}
@@ -59,6 +59,16 @@
           <button id="btn-generate" class="btn">Generate SQL</button>
           <span id="status" class="status muted"></span>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="muted" style="margin-bottom:6px;">Schema Import (optional)</div>
+        <textarea id="schema-input" style="min-height:120px" placeholder="Paste column definitions to auto-configure Quote settings:&#10;&#10;CAP  NUMBER&#10;NAME  VARCHAR&#10;SURNAME  VARCHAR&#10;PROFESSION  VARCHAR"></textarea>
+        <div style="margin-top:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <button id="btn-apply-schema" class="btn">Apply Schema</button>
+          <span id="schema-status" class="status muted"></span>
+        </div>
+        <div class="columns-note" style="margin-top:6px;">VARCHAR, CHAR, CLOB, DATE, TIMESTAMP → Quote ON · NUMBER, FLOAT, INTEGER → Quote OFF</div>
       </div>
 
       <div class="card">
@@ -103,9 +113,69 @@
       const preview = document.getElementById('columns-preview');
       const fileInput = document.getElementById('file-input');
       const output = document.getElementById('sql-output');
+      const schemaInput = document.getElementById('schema-input');
+      const btnApplySchema = document.getElementById('btn-apply-schema');
+      const schemaStatus = document.getElementById('schema-status');
 
       let lastParsed = null;
       const columnsState = Object.create(null); // { column: { quote: bool, where: bool, update: bool } }
+      const schemaQuoteMap = Object.create(null); // { column: bool } from schema import
+
+      // Types that should NOT be quoted (numeric types)
+      const numericTypes = /^(NUMBER|NUMERIC|INT|INTEGER|SMALLINT|BIGINT|FLOAT|REAL|DOUBLE|DECIMAL|DEC|BINARY_FLOAT|BINARY_DOUBLE)/i;
+
+      function parseSchemaDefinition(text) {
+        const result = {};
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l);
+        for (const line of lines) {
+          // Match patterns like: COLUMN_NAME  TYPE(size) or COLUMN_NAME TYPE
+          const match = line.match(/^(\w+)\s+(\w+)/);
+          if (match) {
+            const [, colName, colType] = match;
+            const upperName = colName.toUpperCase();
+            const shouldQuote = !numericTypes.test(colType);
+            result[upperName] = shouldQuote;
+          }
+        }
+        return result;
+      }
+
+      function setSchemaStatus(text, warn = false) {
+        schemaStatus.textContent = text || '';
+        schemaStatus.style.color = warn ? '#f97316' : 'var(--muted)';
+      }
+
+      btnApplySchema.addEventListener('click', () => {
+        const text = schemaInput.value.trim();
+        if (!text) {
+          setSchemaStatus('Paste schema definition first.', true);
+          return;
+        }
+        const parsed = parseSchemaDefinition(text);
+        const count = Object.keys(parsed).length;
+        if (!count) {
+          setSchemaStatus('No columns found. Expected: COLUMN_NAME TYPE', true);
+          return;
+        }
+        // Store in schemaQuoteMap
+        Object.keys(schemaQuoteMap).forEach(k => delete schemaQuoteMap[k]);
+        Object.assign(schemaQuoteMap, parsed);
+        // Apply to existing columnsState
+        let applied = 0;
+        Object.keys(columnsState).forEach(col => {
+          const upperCol = col.toUpperCase();
+          if (upperCol in schemaQuoteMap) {
+            columnsState[col].quote = schemaQuoteMap[upperCol];
+            applied++;
+          }
+        });
+        // Re-render preview
+        if (lastParsed) {
+          renderPreview(lastParsed.headers, lastParsed.rows.length);
+        }
+        const numericCols = Object.entries(parsed).filter(([,q]) => !q).map(([n]) => n);
+        setSchemaStatus(`${count} columns parsed, ${applied} applied. Numeric: ${numericCols.length ? numericCols.join(', ') : 'none'}`);
+      });
 
       function setStatus(text, warn = false) {
         status.textContent = text || '';
@@ -114,15 +184,17 @@
 
       function ensureColumnsState(headers) {
         headers.forEach((h, idx) => {
+          const upperName = h.toUpperCase();
+          const schemaQuote = schemaQuoteMap[upperName];
           if (!columnsState[h]) {
             columnsState[h] = {
-              quote: true,
+              quote: schemaQuote !== undefined ? schemaQuote : true,
               where: idx === 0,
               update: idx !== 0,
             };
           } else {
             const state = columnsState[h];
-            if (typeof state.quote === 'undefined') state.quote = true;
+            if (typeof state.quote === 'undefined') state.quote = schemaQuote !== undefined ? schemaQuote : true;
             if (typeof state.where === 'undefined') state.where = idx === 0;
             if (typeof state.update === 'undefined') state.update = !state.where;
           }

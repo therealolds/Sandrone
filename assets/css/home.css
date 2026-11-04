@@ -40,6 +40,15 @@ header p {
   text-decoration: underline;
 }
 
+/* Light theme: darker accent for header links */
+:root[data-theme="light"] .header-left a {
+  color: #9a8000;
+}
+:root[data-theme="light"] .header-left a:hover {
+  color: var(--accent-2);
+}
+}
+
 .back-home {
   font-size: 14px;
   font-weight: 600;
@@ -255,4 +264,20 @@ footer {
 /* Dark theme: make bottom-right Contacts link white */
 html:not([data-theme="light"]) .footer-right a {
   color: #ffffff;
+}
+
+/* Accent link color adjustments */
+a:not(.card):not(.header-left a):not(.footer-right a):not(.subnav a) {
+  color: var(--accent);
+}
+a:not(.card):not(.header-left a):not(.footer-right a):not(.subnav a):hover {
+  color: var(--accent-2);
+}
+
+/* Light theme: darker accent for better contrast */
+:root[data-theme="light"] a:not(.card):not(.header-left a):not(.footer-right a):not(.subnav a) {
+  color: #b39700;
+}
+:root[data-theme="light"] a:not(.card):not(.header-left a):not(.footer-right a):not(.subnav a):hover {
+  color: var(--accent-2);
 }

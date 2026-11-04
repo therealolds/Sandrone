@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 80" preserveAspectRatio="xMidYMax meet">
+  <!-- Duomo di Modena - silhouette fedele -->
+  
+  <!-- Ghirlandina (torre campanaria a sinistra) -->
+  <path fill="currentColor" d="
+    M5 80 L5 45
+    L8 45 L8 40 L10 40 L10 35 L12 35 L12 30
+    L14 30 L14 25 L16 25 L16 20
+    L18 20 L18 15 L20 15 L20 10
+    L22 10 L22 6 L25 0 L28 6 L28 10
+    L30 10 L30 15 L32 15 L32 20
+    L34 20 L34 25 L36 25 L36 30
+    L38 30 L38 35 L40 35 L40 40 L42 40 L42 45
+    L45 45 L45 80 Z
+  "/>
+  
+  <!-- Torretta sinistra del Duomo -->
+  <path fill="currentColor" d="
+    M55 80 L55 42 L58 42 L58 38 L61 38 L61 34 L64 28 L67 34 L67 38 L70 38 L70 42 L73 42 L73 80 Z
+  "/>
+  
+  <!-- Corpo centrale del Duomo con timpano -->
+  <path fill="currentColor" d="
+    M73 80 L73 45
+    L78 45 L78 40 L83 40 L83 35
+    L88 35 L88 30 L93 30 L93 25
+    L98 25 L98 22 L100 22 L100 18 L102 15 L104 12 L106 15 L108 18 L108 22 L110 22 L110 25
+    L115 25 L115 30 L120 30 L120 35
+    L125 35 L125 40 L130 40 L130 45
+    L135 45 L135 80 Z
+  "/>
+  
+  <!-- Croce sul timpano -->
+  <path fill="currentColor" d="M103 8 L105 8 L105 5 L107 5 L107 3 L105 3 L105 0 L103 0 L103 3 L101 3 L101 5 L103 5 Z"/>
+  
+  <!-- Torretta destra del Duomo -->
+  <path fill="currentColor" d="
+    M135 80 L135 42 L138 42 L138 38 L141 38 L141 34 L144 28 L147 34 L147 38 L150 38 L150 42 L153 42 L153 80 Z
+  "/>
+</svg>
