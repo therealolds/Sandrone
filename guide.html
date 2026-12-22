@@ -395,10 +395,11 @@
         <tbody>
           <tr><td><strong>full</strong></td><td>Structural diff; object keys and array elements are both sorted before comparison. Two arrays with the same items in different order are considered equal.</td></tr>
           <tr><td><strong>ordered</strong></td><td>Structural diff; object keys are sorted, but array order is preserved. Use this when sequence matters.</td></tr>
-          <tr><td><strong>exact</strong></td><td>Raw text diff, line by line. No parsing — whitespace and key order matter.</td></tr>
+          <tr><td><strong>exact</strong></td><td>Are the two files identical, byte for byte? No parsing — whitespace, key order and line endings matter. If they differ, it shows the line and column of the first difference (with hints for different line endings or a UTF-8 BOM), the SHA-256 fingerprints, and a raw line-by-line diff: <code style="color:#86efac;">+</code> for lines only in the second document and <code style="color:#fca5a5;">−</code> for lines only in the first.</td></tr>
         </tbody>
       </table>
-      <p>Differences are shown with <code style="color:#86efac;">+</code> for lines only in the second document and <code style="color:#fca5a5;">−</code> for lines only in the first. Click <code>Format</code> to pretty-print both inputs before comparing.</p>
+      <p>Paste the JSON or choose / drop the files: a chosen file is shown as a name, size and short preview instead of being loaded into the text box, and the comparison runs in the background (with progress and <code>Cancel</code>). The first 2000 differences are listed, with the total count. <code>Format</code> pretty-prints the pasted inputs.</p>
+      <p><strong>Batch</strong> — select <code>Compare: batch (many files)</code> to keep only the distinct files among many, exactly as in the <a href="#csv-comparator">CSV Comparator</a>. "Same" follows the mode: <em>full</em> ignores key and array order, <em>ordered</em> ignores key order only, <em>exact</em> means identical bytes. Files that aren't valid JSON are flagged and compared byte for byte.</p>
 
       <div class="tip"><strong>Tip:</strong> The <code>→ JSON Comparator</code> button in the JSON Viewer and the <code>Send to Comparator</code> button in the JSON Tracker both populate this page automatically via a browser session handoff — no copy-pasting required.</div>
     </section>
@@ -412,7 +413,16 @@
       <a class="open-link" href="PavironicaHTML/xmlComparator.html">Open tool →</a>
 
       <h3>Usage</h3>
-      <p>Paste XML or load files into the two panels. Choose between <strong>order-sensitive</strong> (child element order is significant) and <strong>order-insensitive</strong> modes, then click <code>Compare</code>. The result lists structural differences — missing elements, differing attribute values, mismatched text content.</p>
+      <p>Paste XML or choose / drop files into the two panels (a chosen file is shown as a name, size and short preview), pick a mode and click <code>Compare</code>.</p>
+      <table class="opts">
+        <thead><tr><th>Mode</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr><td><strong>structure</strong></td><td>Compares elements, attributes and text, and lists the differences — missing elements, differing attribute values, mismatched text (first 2000, with the total count). Attribute order and the whitespace around text never matter; CDATA content is compared as text. With <strong>order-sensitive</strong> on, child element order is significant; with it off, children are matched regardless of order — including repeated elements with the same tag, like a list of records.</td></tr>
+          <tr><td><strong>identical files (byte-for-byte)</strong></td><td>Same check as in the CSV Comparator: sizes, SHA-256 fingerprints and, if the files differ, the first difference with its line and column.</td></tr>
+        </tbody>
+      </table>
+      <p><strong>Batch</strong> — select <code>Compare: batch (many files)</code> to keep only the distinct files among many, exactly as in the <a href="#csv-comparator">CSV Comparator</a>; "same" follows the mode and the order-sensitive option. Files that aren't valid XML are flagged and compared byte for byte.</p>
+      <div class="tip"><strong>Note:</strong> XML parsing uses the browser's built-in parser, which is only available on the page itself, so structure comparisons can't run in the background: on very large files the page is busy until the result appears. In batch, files are processed one at a time and the page stays responsive between them, so <code>Cancel</code> works. Identical-files checks do run in the background.</div>
     </section>
 
     <hr class="section-divider" />
@@ -424,8 +434,26 @@
       <a class="open-link" href="PavironicaHTML/csvComparator.html">Open tool →</a>
 
       <h3>Usage</h3>
-      <p>Paste or load two CSV files. Configure the delimiter (comma, semicolon, tab) and whether to skip the header row and blank lines. Click <code>Compare</code>. The result is a two-column table: rows only in File A, and rows only in File B. A preview limit caps the display for large files.</p>
-      <p>The comparison is <strong>multiset-based</strong>: if a row appears twice in A and once in B, one copy is considered matched and one is reported as extra.</p>
+      <p>Paste the two CSVs, or choose / drop the files. A chosen file is not loaded into the text box: the tool shows its name, size and first 50 lines, and reads the whole file only when comparing (<code>✕ Remove</code> goes back to pasting). Pick a mode and click <code>Compare</code>. The comparison runs in the background, so the page stays usable on large files and shows its progress; <code>Cancel</code> stops it.</p>
+
+      <h3>Modes</h3>
+      <table class="opts">
+        <thead><tr><th>Mode</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr><td><strong>same rows (any order)</strong></td><td>OK when both files contain the same rows, regardless of their order. Configure the delimiter (comma, semicolon, tab) and whether to skip the header row and blank lines. The result lists the rows only in A and the rows only in B (first 200 of each). The comparison is <strong>multiset-based</strong>: if a row appears twice in A and once in B, one copy is matched and one is reported as extra. Quoting doesn't matter (<code>"Enzo";Ferrari</code> = <code>Enzo;Ferrari</code>), nor do Windows/Unix line endings.</td></tr>
+          <tr><td><strong>identical files (byte-for-byte)</strong></td><td>OK only if the two files are exactly the same — order, spaces, line endings and encoding included. Shows both sizes and SHA-256 fingerprints; if the files differ, it shows the line and column of the first difference with that line from each file, and warns when the cause is different line endings (CRLF vs LF) or a UTF-8 BOM.</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Batch: keep only the distinct files</h3>
+      <p>Select <code>Compare: batch (many files)</code> to process many files at once — e.g. an export generated every day, which only changes now and then. Choose or drop the files (you can add more in several goes) and click <code>Compare</code>. Files that are the same according to the selected <strong>Mode</strong> are grouped together, and from each group only the file whose name comes first alphabetically is kept — with dated names like <code>report_2026-12-01.csv</code>, that's the first day each version appeared.</p>
+      <ul>
+        <li>With <strong>same rows</strong>, a file whose rows are only reordered counts as the same as the previous one; with <strong>identical files</strong>, it doesn't.</li>
+        <li>If a file goes back to an older version, it joins that version's group: the result lists each distinct content once.</li>
+        <li>The result table shows, for each kept file, the files that are the same as it. <code>Download distinct files (.zip)</code> saves only the kept files in one zip; <code>Copy names</code> copies their names.</li>
+        <li>Files are processed one at a time, so memory use stays at about one file, however many you load.</li>
+      </ul>
+      <p class="muted" style="font-size:13px;">How "same" is detected: identical mode compares SHA-256 hashes of the content; same-rows mode compares an order-independent fingerprint of the rows (a 64-bit hash of each row, summed, plus the row count). Two different files getting the same fingerprint is, in practice, impossible.</p>
     </section>
 
     <!-- ═══════════════════════════════════════ IMAGE PROCESSING -->

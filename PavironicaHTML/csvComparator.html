@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="../assets/css/style.css" />
     <script src="../assets/js/help.js" defer></script>
     <style>
-      /* theme vars from shared CSS */
+      /* theme vars and comparator classes from shared CSS */
       *{box-sizing:border-box}
       body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Helvetica Neue,Arial,Noto Sans}
       header{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -26,6 +26,7 @@
       .btn{background:var(--accent);border:none;color:#0a1628;font-weight:600;padding:8px 14px;border-radius:8px;cursor:pointer}
       .btn:disabled{opacity:.6;cursor:not-allowed}
       .muted{color:var(--muted)}
+      .hidden{display:none !important}
       pre{margin:0;white-space:pre-wrap;word-break:break-word}
       .result{background:var(--result);border:1px solid var(--border);border-radius:10px;padding:12px;font-size:12px}
       .ok{color:#34d399}
@@ -42,107 +43,134 @@
     <main>
       <div class="card controls">
         <div class="controls">
+          <strong>Compare:</strong>
+          <label><input type="radio" name="scope" value="pair" checked /> two files</label>
+          <label><input type="radio" name="scope" value="batch" /> batch (many files)</label>
+          <span class="help" data-help="• two files: compare A with B and see the differences.&#10;• batch: load many files (e.g. one per day) and keep only the distinct ones. Files that are the same — according to the Mode — are grouped, and from each group the file whose name comes first alphabetically is kept.">?</span>
+        </div>
+        <div class="controls">
+          <strong>Mode:</strong>
+          <label><input type="radio" name="mode" value="rows" checked /> same rows (any order)</label>
+          <label><input type="radio" name="mode" value="identical" /> identical files (byte-for-byte)</label>
+          <span class="help" data-help="• same rows: OK when both files contain the same rows, in any order. Duplicates are counted: a row twice in A and once in B is reported once as missing in B.&#10;• identical files: OK only if the two files are exactly the same, byte for byte — line endings, encoding and spaces included. If not, it shows where the first difference is.">?</span>
+        </div>
+        <fieldset id="row-options" class="controls">
           <strong>Delimiter:</strong>
           <label><input type="radio" name="delim" value="," checked /> comma</label>
           <label><input type="radio" name="delim" value=";" /> semicolon</label>
-          <label><input type="radio" name="delim" value="\t" /> tab</label>
-        </div>
-        <label><input type="checkbox" id="ignore-header" /> ignore first row (header)</label>
-        <label><input type="checkbox" id="ignore-empty" checked /> ignore empty lines</label>
+          <label><input type="radio" name="delim" value="&#9;" /> tab</label>
+          <label><input type="checkbox" id="ignore-header" /> ignore first row (header)</label>
+          <label><input type="checkbox" id="ignore-empty" checked /> ignore empty lines</label>
+        </fieldset>
         <button id="btn-compare" class="btn">Compare</button>
+        <button id="btn-cancel" class="btn-ghost hidden">Cancel</button>
         <span id="status" class="muted"></span>
       </div>
 
-      <div class="row">
-        <div class="col">
+      <div id="batch-inputs" class="card hidden">
+        <div class="controls" style="justify-content: space-between;">
+          <label>Files</label>
+          <input id="batch-files" type="file" multiple accept="text/csv,.csv,.txt" />
+        </div>
+        <div id="batch-drop" class="batch-drop">Drop the files here — or choose them above (you can add more in several goes)</div>
+        <div class="file-info"><span id="batch-info" class="muted">No files selected.</span><button id="batch-clear" class="btn-ghost hidden">✕ Clear</button></div>
+        <pre id="batch-list" class="file-preview batch-list mono hidden"></pre>
+      </div>
+
+      <div class="row" id="pair-inputs">
+        <div class="col" id="col-a">
           <div class="controls" style="justify-content: space-between;">
             <label>File A</label>
             <input id="file-a" type="file" accept="text/csv,.csv,.txt" />
           </div>
-          <textarea id="text-a" placeholder="Paste CSV A here or choose a file..."></textarea>
+          <textarea id="text-a" placeholder="Paste CSV A here, choose a file or drop it here..."></textarea>
+          <div id="panel-a" class="file-panel hidden">
+            <div class="file-info"><span id="info-a"></span><button id="remove-a" class="btn-ghost">✕ Remove</button></div>
+            <pre id="preview-a" class="file-preview mono"></pre>
+          </div>
         </div>
-        <div class="col">
+        <div class="col" id="col-b">
           <div class="controls" style="justify-content: space-between;">
             <label>File B</label>
             <input id="file-b" type="file" accept="text/csv,.csv,.txt" />
           </div>
-          <textarea id="text-b" placeholder="Paste CSV B here or choose a file..."></textarea>
+          <textarea id="text-b" placeholder="Paste CSV B here, choose a file or drop it here..."></textarea>
+          <div id="panel-b" class="file-panel hidden">
+            <div class="file-info"><span id="info-b"></span><button id="remove-b" class="btn-ghost">✕ Remove</button></div>
+            <pre id="preview-b" class="file-preview mono"></pre>
+          </div>
         </div>
       </div>
 
       <div class="card result">
-        <div class="muted" style="margin-bottom:8px;">Results<span class="help" data-help="Rows present in one file but not in the other.&#10;The comparison counts duplicates: a row twice in A and once in B is reported once as missing in B.">?</span></div>
+        <div class="muted" style="margin-bottom:8px;">Results<span class="help" data-help="Same rows: the rows of each file that the other one doesn't have (first 200 shown).&#10;Identical files: sizes, SHA-256 fingerprints and, if they differ, the first difference with its line and column.&#10;Batch: one line per distinct file, with the files that are the same as it. The zip contains only the kept files.">?</span></div>
+        <div id="verdict" class="verdict"></div>
         <div id="summary" class="muted" style="margin-bottom:8px;"></div>
-        <div class="grid-2">
+        <div id="pair-result" class="grid-2">
           <div>
             <strong>Missing in B</strong>
-            <pre id="miss-b"></pre>
+            <pre id="miss-b" class="mono"></pre>
           </div>
           <div>
             <strong>Missing in A</strong>
-            <pre id="miss-a"></pre>
+            <pre id="miss-a" class="mono"></pre>
           </div>
+        </div>
+        <div id="identical-result" class="hidden"></div>
+        <div id="batch-result" class="hidden">
+          <div class="controls" style="margin-bottom:10px;">
+            <button id="btn-zip" class="btn">Download distinct files (.zip)</button>
+            <button id="btn-copy-names" class="btn-ghost">Copy names</button>
+          </div>
+          <table class="batch-table">
+            <thead><tr><th>#</th><th>Kept file</th><th>Same as (discarded)</th><th>Rows</th><th>Size</th></tr></thead>
+            <tbody id="batch-body"></tbody>
+          </table>
         </div>
       </div>
     </main>
 
     <script type="module">
-      import { compare } from "../PavironicaJS/csvComparator.js";
+      import { setupComparator } from "../PavironicaJS/comparatorUi.js";
 
-      const fileA = document.getElementById('file-a');
-      const fileB = document.getElementById('file-b');
-      const textA = document.getElementById('text-a');
-      const textB = document.getElementById('text-b');
-      const btn   = document.getElementById('btn-compare');
-      const status= document.getElementById('status');
-      const summary = document.getElementById('summary');
-      const missB = document.getElementById('miss-b');
-      const missA = document.getElementById('miss-a');
-      const chkHeader = document.getElementById('ignore-header');
-      const chkEmpty  = document.getElementById('ignore-empty');
+      const $ = (id) => document.getElementById(id);
+      const missA = $('miss-a');
+      const missB = $('miss-b');
 
-      function readIntoText(input, target) {
-        const f = input.files?.[0];
-        if (!f) return;
-        const reader = new FileReader();
-        reader.onload = () => { target.value = reader.result ?? ''; };
-        reader.onerror = () => { target.value = ''; alert('Failed to read file: ' + reader.error); };
-        reader.readAsText(f);
-      }
+      const mode = () => document.querySelector('input[name="mode"]:checked')?.value || 'rows';
+      const delim = () => document.querySelector('input[name="delim"]:checked')?.value || ',';
+      function syncMode() { $('row-options').disabled = mode() === 'identical'; }
+      document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener('change', syncMode));
+      syncMode();
 
-      fileA.addEventListener('change', () => readIntoText(fileA, textA));
-      fileB.addEventListener('change', () => readIntoText(fileB, textB));
+      const listText = (m) => m.sample.join('\n') + (m.count > m.sample.length ? `\n…(${m.count - m.sample.length} more)` : '');
 
-      function delim() { return document.querySelector('input[name="delim"]:checked')?.value || ','; }
-      const toCsvLine = row => row.map(cell => /[",\n\r;\t]/.test(cell) ? '"' + cell.replace(/"/g,'""') + '"' : cell).join(delim());
-
-      btn.addEventListener('click', () => {
-        status.textContent = 'Comparing...';
-        btn.disabled = true;
-        missA.textContent = '';
-        missB.textContent = '';
-        summary.textContent = '';
-        try {
-          const res = compare(textA.value, textB.value, { delimiter: delim(), ignoreHeader: chkHeader.checked, ignoreEmpty: chkEmpty.checked });
-          const a = res.missingInFile2 || [];
-          const b = res.missingInFile1 || [];
+      setupComparator({
+        tool: 'csv',
+        options: () => ({
+          mode: mode(),
+          delimiter: delim(),
+          ignoreHeader: $('ignore-header').checked,
+          ignoreEmpty: $('ignore-empty').checked,
+          sampleLimit: 200,
+        }),
+        batchRecords: true,
+        describeBatch: (res) => (res.compareMode === 'identical' ? 'Same = identical bytes.' : 'Same = same rows in any order.'),
+        clearPair: () => { missA.textContent = ''; missB.textContent = ''; },
+        renderPair(res, ui) {
+          ui.showSection('pair');
+          const diff = res.missingInA.count + res.missingInB.count;
+          ui.setVerdict(diff === 0, diff === 0
+            ? `Same rows — ${res.recordsA.toLocaleString()} rows, order ignored`
+            : diff === 1 ? '1 row differs' : `${diff.toLocaleString()} rows differ`);
+          const summary = ui.summary;
           summary.textContent = '';
-          summary.append('Missing in B: ');
-          const sA = document.createElement('strong'); sA.textContent = a.length; summary.appendChild(sA);
-          summary.append(' | Missing in A: ');
-          const sB = document.createElement('strong'); sB.textContent = b.length; summary.appendChild(sB);
-          const maxShow = 200;
-          missB.textContent = a.slice(0, maxShow).map(toCsvLine).join('\n') + (a.length > maxShow ? `\n...(${a.length - maxShow} more)` : '');
-          missA.textContent = b.slice(0, maxShow).map(toCsvLine).join('\n') + (b.length > maxShow ? `\n...(${b.length - maxShow} more)` : '');
-          status.textContent = 'Done';
-        } catch (err) {
-          console.error(err);
-          status.textContent = 'Error';
-          summary.textContent = (err && err.message) ? err.message : String(err);
-        } finally {
-          btn.disabled = false;
-        }
+          summary.append(`Rows in A: ${res.recordsA.toLocaleString()} · Rows in B: ${res.recordsB.toLocaleString()} · Missing in B: `);
+          summary.append(ui.el('strong', res.missingInB.count.toLocaleString()), ' · Missing in A: ', ui.el('strong', res.missingInA.count.toLocaleString()));
+          missB.textContent = listText(res.missingInB);
+          missA.textContent = listText(res.missingInA);
+        },
       });
     </script>
   </body>
-  </html>
+</html>

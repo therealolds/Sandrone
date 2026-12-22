@@ -93,6 +93,32 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 /* Controls card should not highlight on hover */
 .card.controls:hover { border-color: var(--border); box-shadow: none; transform: none; }
 
+/* Comparators (CSV / JSON / XML) – see PavironicaJS/comparatorUi.js */
+.btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 6px 10px; border-radius: 8px; cursor: pointer; font-family: inherit; font-size: 12px; }
+.btn-ghost:hover { border-color: var(--accent); color: var(--text); }
+.col.drag-over { border-color: var(--accent); }
+fieldset.controls { border: none; margin: 0; padding: 0; }
+fieldset.controls:disabled { opacity: 0.45; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+.file-panel { display: flex; flex-direction: column; gap: 8px; }
+.file-info { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.file-preview { background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 10px; min-height: 220px; max-height: 320px; overflow: auto; font-size: 12px; white-space: pre; color: var(--muted); }
+.verdict { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+.verdict:empty { display: none; }
+.diff-line { display: grid; grid-template-columns: 28px 1fr; gap: 6px; margin-top: 4px; }
+.hash { word-break: break-all; font-size: 11px; }
+.diff .add { color: #86efac; }
+.diff .rem { color: #fca5a5; }
+:root[data-theme="light"] .diff .add { color: #15803d; }
+:root[data-theme="light"] .diff .rem { color: #b91c1c; }
+.batch-drop { border: 1px dashed var(--border); border-radius: 8px; padding: 28px 12px; text-align: center; color: var(--muted); margin: 10px 0; font-size: 13px; }
+.batch-drop.drag-over { border-color: var(--accent); color: var(--text); }
+.batch-list { min-height: 0; max-height: 220px; margin-top: 8px; }
+.batch-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.batch-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.batch-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.batch-table td.dups { color: var(--muted); }
+
 /* Help icons + tooltip (see assets/js/help.js) */
 .help { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 6px; border: 1px solid var(--border); border-radius: 50%; background: var(--input); color: var(--muted); font-size: 10px; font-weight: 700; line-height: 1; font-style: normal; text-transform: none; letter-spacing: 0; vertical-align: middle; cursor: help; user-select: none; flex-shrink: 0; }
 .help:hover, .help:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }

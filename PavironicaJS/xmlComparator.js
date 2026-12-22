@@ -1,5 +1,17 @@
 // XML Comparator (ES module)
-// - orderSensitive: when false, compares children after sorting by (tagName, attributes)
+// Modes:
+//  - structure: compares the parsed documents. orderSensitive=false sorts children by their
+//    full canonical content, so reordered siblings (even with the same tag) are equal.
+//    Attribute order never matters; whitespace around text is trimmed.
+//  - identical: byte-for-byte check (see compareCommon.js).
+// Batch: keeps only the distinct files, "same" meaning the same as in the selected mode.
+// Parsing uses DOMParser, which only exists on the page (not in workers): structure jobs run
+// on the page; identical jobs are DOM-free and can run in compare.worker.js.
+
+import { readText, groupDistinct, identicalBatch, compareSources, bytesFingerprint, fingerprintText, capLines } from './compareCommon.js';
+
+const TEXT_NODE = 3, CDATA_NODE = 4, ELEMENT_NODE = 1;
+const tick = () => new Promise((r) => setTimeout(r, 0)); // let the page repaint between steps
 
 function parseXml(text, label = 'XML') {
   const parser = new DOMParser();
@@ -12,41 +24,27 @@ function parseXml(text, label = 'XML') {
   return doc.documentElement; // root element
 }
 
-function attrsMap(node) {
-  const out = {};
-  if (!node.attributes) return out;
-  for (const a of node.attributes) out[a.name] = a.value;
-  return out;
-}
-
-function attrsKey(attrs) {
-  return Object.keys(attrs).sort().map(k => `${k}=${JSON.stringify(attrs[k])}`).join('|');
-}
-
+// Normalized node: a string for text, or { tag, attrib, children } for elements (attrib with
+// sorted keys). Returns [node, canon]: canon is a canonical text of the node, built once per
+// node, used to sort unordered children and as the document's fingerprint.
 function normalize(node, orderSensitive) {
-  if (node.nodeType === Node.TEXT_NODE) {
+  if (node.nodeType === TEXT_NODE || node.nodeType === CDATA_NODE) {
     const t = (node.nodeValue || '').trim();
-    return t.length ? t : '';
+    return t ? [t, 't' + JSON.stringify(t)] : null;
   }
-  if (node.nodeType !== Node.ELEMENT_NODE) return '';
-  const tag = node.tagName;
-  const attrib = attrsMap(node);
+  if (node.nodeType !== ELEMENT_NODE) return null; // comments, processing instructions
+  const attrib = Object.create(null);
+  const names = Array.from(node.attributes, (a) => a.name).sort();
+  for (const name of names) attrib[name] = node.getAttribute(name);
   const children = [];
   for (const ch of node.childNodes) {
     const n = normalize(ch, orderSensitive);
-    if (n === '' || n === undefined) continue;
-    children.push(n);
+    if (n) children.push(n);
   }
-  // Sort element children only when order is not sensitive
-  if (!orderSensitive) {
-    children.sort((a, b) => {
-      // a and b can be strings (text) or element-like objects
-      const ka = typeof a === 'string' ? `#text:${a}` : `${a.tag}:${attrsKey(a.attrib)}`;
-      const kb = typeof b === 'string' ? `#text:${b}` : `${b.tag}:${attrsKey(b.attrib)}`;
-      return ka < kb ? -1 : ka > kb ? 1 : 0;
-    });
-  }
-  return { tag, attrib, children };
+  if (!orderSensitive) children.sort((p, q) => (p[1] < q[1] ? -1 : p[1] > q[1] ? 1 : 0));
+  const canon = 'e' + JSON.stringify(node.tagName) + JSON.stringify(names.map((k) => [k, attrib[k]]))
+    + '[' + children.map((c) => c[1]).join(',') + ']';
+  return [{ tag: node.tagName, attrib, children: children.map((c) => c[0]) }, canon];
 }
 
 function* diff(n1, n2, path = '') {
@@ -61,11 +59,9 @@ function* diff(n1, n2, path = '') {
   // Element nodes
   if (n1.tag !== n2.tag) yield `Tag diff at ${path || '/'}: ${n1.tag} != ${n2.tag}`;
 
-  const a1 = n1.attrib || {};
-  const a2 = n2.attrib || {};
-  if (JSON.stringify(a1) !== JSON.stringify(a2)) {
-    yield `Attrib diff at ${path || '/'}: ${JSON.stringify(a1)} != ${JSON.stringify(a2)}`;
-  }
+  const a1 = JSON.stringify(n1.attrib || {});
+  const a2 = JSON.stringify(n2.attrib || {});
+  if (a1 !== a2) yield `Attrib diff at ${path || '/'}: ${a1} != ${a2}`;
 
   const c1 = n1.children || [];
   const c2 = n2.children || [];
@@ -73,8 +69,7 @@ function* diff(n1, n2, path = '') {
   for (let i = 0; i < min; i++) {
     const child = c1[i];
     const tag = typeof child === 'string' ? '#text' : child.tag;
-    const nextPath = `${path}/${tag}`;
-    yield* diff(c1[i], c2[i], nextPath);
+    yield* diff(c1[i], c2[i], `${path}/${tag}`);
   }
   if (c1.length > c2.length) {
     for (let i = c2.length; i < c1.length; i++) {
@@ -89,14 +84,37 @@ function* diff(n1, n2, path = '') {
   }
 }
 
-export function compare(xmlText1, xmlText2, opts = {}) {
-  const orderSensitive = !!opts.orderSensitive;
-  const root1 = parseXml(xmlText1, 'XML A');
-  const root2 = parseXml(xmlText2, 'XML B');
-  const n1 = normalize(root1, orderSensitive);
-  const n2 = normalize(root2, orderSensitive);
-  return Array.from(diff(n1, n2, `/${root1.tagName}`));
+// job: { type: 'pair' | 'batch', mode: 'structure' | 'identical', orderSensitive, a, b, files, lineLimit }
+export async function runJob(job, onProgress, signal) {
+  const orderSensitive = !!job.orderSensitive;
+
+  if (job.type === 'batch') {
+    if (job.mode === 'identical') return identicalBatch(job, onProgress, signal);
+    const res = await groupDistinct(job.files, async (file) => {
+      let root;
+      try { root = parseXml(await file.text()); }
+      catch (_) {
+        const raw = await bytesFingerprint(file);
+        return { fingerprint: 'raw:' + raw.fingerprint, note: 'not valid XML — compared byte-for-byte' };
+      }
+      return { fingerprint: await fingerprintText(normalize(root, orderSensitive)[1]) };
+    }, { onProgress, signal, yieldBetween: true });
+    return { ...res, compareMode: orderSensitive ? 'ordered' : 'unordered' };
+  }
+
+  if (job.mode === 'identical') return compareSources(job.a, job.b, onProgress);
+
+  onProgress?.('Reading files', null);
+  const [textA, textB] = await Promise.all([readText(job.a), readText(job.b)]);
+  onProgress?.('Parsing A', null); await tick();
+  const root1 = parseXml(textA, 'XML A');
+  onProgress?.('Parsing B', null); await tick();
+  const root2 = parseXml(textB, 'XML B');
+  onProgress?.('Comparing', null); await tick();
+  const [n1, k1] = normalize(root1, orderSensitive);
+  const [n2, k2] = normalize(root2, orderSensitive);
+  const result = k1 === k2 ? { lines: [], count: 0 } : capLines(diff(n1, n2, `/${root1.tagName}`), job.lineLimit ?? 2000);
+  return { mode: 'structure', diff: result };
 }
 
-export default { compare };
-
+export default { runJob };
