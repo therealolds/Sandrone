@@ -6,6 +6,7 @@
     <title>Booklet Maker · Pavironica</title>
     <script>(function(){try{const t=localStorage.getItem('theme'); if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
     <link rel="stylesheet" href="../assets/css/style.css" />
+    <script src="../assets/js/help.js" defer></script>
     <!-- Vendored locally so the tool stays fully offline / no uploads. Used only for PDF-input mode. -->
     <script src="../assets/vendor/pdf-lib.min.js"></script>
     <style>
@@ -57,6 +58,7 @@
           <div class="mode-switch">
             <label><input type="radio" name="mode" value="md" checked /> From Markdown</label>
             <label><input type="radio" name="mode" value="pdf" /> From existing PDF</label>
+            <span class="help" data-help="• From Markdown: lays your text out as an A5 booklet, with optional cover and table of contents.&#10;• From existing PDF: keeps your pages as they are (text and images) and only rearranges them.&#10;Both produce an A4 file to print double-sided and fold in half.">?</span>
           </div>
           <span class="muted" style="font-size:12px;">Arrange pages into a fold-and-staple A5 booklet on A4 sheets.</span>
         </div>
@@ -68,7 +70,7 @@
           <label>Markdown file
             <input id="md-file" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" />
           </label>
-          <span class="muted" style="font-size:12px;">...or paste the text directly below.</span>
+          <span class="muted" style="font-size:12px;">...or paste the text directly below.<span class="help" data-help="• # ## ### → section titles (# starts a new page and goes in the table of contents)&#10;• - * 1. → bullets&#10;• --- (or *** ___) → page break&#10;• Blank line → new paragraph; other line breaks are kept as written&#10;Bold / italic / code markup is stripped, not styled.">?</span></span>
         </div>
         <textarea id="md-input" placeholder="# Chapter one&#10;&#10;A paragraph. Blank lines start a new paragraph/stanza.&#10;Lines are kept as written and only wrapped if they don't fit the page.&#10;&#10;- a bullet&#10;- another bullet&#10;&#10;# Chapter two&#10;..."></textarea>
 
@@ -135,7 +137,7 @@
           </div>
         </div>
         <div class="card result">
-          <div class="muted" style="margin-bottom:8px;">Output</div>
+          <div class="muted" style="margin-bottom:8px;">Output<span class="help" data-help="• A4 booklet: pages imposed for printing — this is the file to print&#10;• A5 PDF: flat pages in reading order, for the screen (Markdown mode only)">?</span></div>
           <div id="summary" class="muted">Nothing generated yet.</div>
           <div class="downloads">
             <button id="dl-a4" class="btn" disabled>Download A4 booklet (imposed, print this)</button>

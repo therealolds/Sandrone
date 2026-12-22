@@ -6,6 +6,7 @@
     <title>String Formatter • Pavironica</title>
     <script>(function(){try{const t=localStorage.getItem('theme'); if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
     <link rel="stylesheet" href="../assets/css/style.css" />
+    <script src="../assets/js/help.js" defer></script>
     <style>
       /* theme vars from shared CSS */
       *{box-sizing:border-box}
@@ -47,6 +48,7 @@
         <label><input type="checkbox" id="wrap-parens" /> wrap in parentheses</label>
         <label><input type="checkbox" id="ignore-empty" checked /> ignore empty lines</label>
         <button id="btn-format" class="btn">Format</button>
+        <span class="help" data-help="Turns one value per line into quoted, comma-separated values — e.g. for a SQL IN (...) clause or an R vector.&#10;• vertical: one value per line, with trailing commas&#10;• inline: everything on one line&#10;• wrap in parentheses: adds ( ) around the list">?</span>
       </div>
 
       <!-- Line Padder controls (merged from Line Padder) -->
@@ -61,6 +63,7 @@
           <label><input type="radio" name="pad-target" value="output" /> output</label>
         </div>
         <button id="btn-pad" class="btn">Pad</button>
+        <span class="help" data-help="Line Padder: left-pads every line to a fixed width with the fill character (width 11, fill 0: 123 → 00000000123).&#10;Write to: put the result back into the input or into the output.">?</span>
       </div>
 
       <div class="card">

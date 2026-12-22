@@ -6,6 +6,7 @@
     <title>JSON Tracker - Pavironica</title>
     <script>(function(){try{const t=localStorage.getItem('theme');if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
     <link rel="stylesheet" href="../assets/css/style.css" />
+    <script src="../assets/js/help.js" defer></script>
     <style>
       * { box-sizing: border-box; }
       body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans"; }
@@ -146,6 +147,7 @@
           <option value="json">JSON only</option>
         </select>
         <button id="btn-load-another" class="btn-ghost">Load another HAR</button>
+        <span class="help" data-help="• URL: live filter on any part of the full URL.&#10;• Method, Status (2xx … 5xx) and Type (JSON only / all).&#10;The checkbox in the table header selects all visible rows.">?</span>
         <span id="status-bar" class="muted" style="font-size:12px; margin-left:auto;"></span>
       </div>
 
@@ -155,6 +157,7 @@
         <button id="btn-open-viewer" class="btn">Open in JSON Viewer</button>
         <button id="btn-open-comparator" class="btn" disabled title="Select exactly 2 entries to compare">Send to Comparator</button>
         <button id="btn-clear-sel" class="btn-ghost">Clear selection</button>
+        <span class="help" data-help="• Open in JSON Viewer: up to 4 entries — the first goes in the editor, the others in M1 / M2 / M3.&#10;• Send to Comparator: exactly 2 entries, opened side by side in the JSON Comparator.&#10;Both open in a new tab.">?</span>
         <span id="selection-hint" class="muted" style="font-size:11px; margin-left:4px;"></span>
       </div>
 
@@ -183,7 +186,7 @@
 
         <!-- Preview pane -->
         <div class="card preview-pane">
-          <div class="preview-pane-title">Response Preview</div>
+          <div class="preview-pane-title">Response Preview<span class="help" data-help="Click a row to preview its response: JSON bodies as a collapsible tree, anything else as raw text.&#10;POST / PUT request bodies are shown too.">?</span></div>
           <div id="preview-content">
             <div class="preview-empty">Click a row to preview its response.</div>
           </div>

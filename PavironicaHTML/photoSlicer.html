@@ -6,6 +6,7 @@
     <title>Photo Slicer · Pavironica</title>
     <script>(function(){try{const t=localStorage.getItem('theme'); if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
     <link rel="stylesheet" href="../assets/css/style.css" />
+    <script src="../assets/js/help.js" defer></script>
     <style>
       * { box-sizing: border-box; }
       body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans"; }
@@ -40,7 +41,7 @@
           <label>Image file
             <input id="file" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png,.tif,.tiff" />
           </label>
-          <label>Splits (k)
+          <label>Splits (k)<span class="help" data-help="Number of equal-width vertical strips the image is cut into (e.g. 3 for a carousel post). Each strip is downloaded as its own file.">?</span>
             <input id="splits" type="number" min="1" value="3" />
           </label>
           <label>Format
@@ -50,7 +51,7 @@
               <option value="png">PNG</option>
             </select>
           </label>
-          <label><input id="square" type="checkbox" /> Force square (1:1)</label>
+          <label><input id="square" type="checkbox" /> Force square (1:1)<span class="help" data-help="Produces k square tiles side by side instead of full-height strips. Align picks which part of the image is kept.">?</span></label>
           <label>Align
             <select id="align">
               <option value="top-left">Top left</option>
@@ -64,7 +65,7 @@
               <option value="bottom-right">Bottom right</option>
             </select>
           </label>
-          <label id="q-wrap">JPEG quality
+          <label id="q-wrap">JPEG quality<span class="help" data-help="Compression quality for JPEG output (0.5–1): higher means better images and bigger files.">?</span>
             <input id="quality" type="range" min="0.5" max="1" step="0.01" value="0.92" />
           </label>
           <button id="btn" class="btn">Slice and download</button>

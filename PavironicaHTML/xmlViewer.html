@@ -6,6 +6,7 @@
     <title>XML Viewer - Pavironica</title>
     <script>(function(){try{const t=localStorage.getItem('theme'); if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
     <link rel="stylesheet" href="../assets/css/style.css" />
+    <script src="../assets/js/help.js" defer></script>
     <style>
       * { box-sizing: border-box; }
       html, body { height: 100%; }
@@ -167,6 +168,7 @@
         <button id="btn-mode-tree" class="slot-chip slot-chip-active">Tree</button>
         <button id="btn-mode-table" class="slot-chip">Table</button>
       </div>
+      <span class="help" data-help="Tree: collapsible tree; click a line to see its path.&#10;Table: the editor&#x27;s document with children grouped by tag into tables — good for record-like XML.">?</span>
       <span class="toolbar-sep"></span>
       <div class="toolbar-group" title="Memory slots. Click: show/hide as tree column. Shift/Ctrl+Click: save editor content. Double-click: load into editor. Right-click: rename.">
         <button class="slot-chip slot-chip-active" data-slot="input">Input</button>
@@ -174,6 +176,7 @@
         <button class="slot-chip" data-slot="m2">M2</button>
         <button class="slot-chip" data-slot="m3">M3</button>
       </div>
+      <span class="help" data-help="Memory slots, kept until the tab is closed:&#10;• Click: show / hide the slot as a column&#10;• Shift / Ctrl / Alt + click: save the editor content into it&#10;• Double-click: load it back into the editor&#10;• Right-click: rename&#10;Clicking a node in a column makes that column active for path, search and extractor.">?</span>
       <span id="status" class="muted"></span>
       <span class="local-note muted">Local-only - No data leaves your browser</span>
     </header>
@@ -183,7 +186,7 @@
       <!-- Editor pane -->
       <section class="pane editor-pane">
         <div class="pane-header">
-          <span>Editor</span>
+          <span>Editor<span class="help" data-help="Paste with Ctrl+V anywhere on the page, drop an .xml file, or use Open file — the content updates as you type.&#10;Format re-indents with the chosen indent.&#10;Invalid XML: the banner shows the line and offers “Jump to line”.">?</span></span>
           <span id="editor-meta" class="pane-meta muted"></span>
           <button id="btn-editor-collapse" class="pane-btn" title="Collapse editor">◀ collapse</button>
         </div>
@@ -206,12 +209,12 @@
       <!-- Tools rail -->
       <aside class="pane rail">
         <div class="rail-section">
-          <div class="rail-title">Selected path<span id="path-slot-label"></span></div>
+          <div class="rail-title">Selected path<span class="help" data-help="Click a line in the tree to see its path (e.g. catalog/book[2]/@id — repeated tags get an [n] index).&#10;Paste it into “Limit search path” to work on a subtree only.">?</span><span id="path-slot-label"></span></div>
           <pre id="selected-path" class="path-output">Click a line in the tree to see its path.</pre>
         </div>
 
         <div class="rail-section">
-          <div class="rail-title">Advanced search<span id="active-slot-label"></span></div>
+          <div class="rail-title">Advanced search<span class="help" data-help="Searches the active column. Text and number conditions can be combined.&#10;• Text search: tag names, attributes and text. “tag: value” matches an element&#x27;s text (author: Rossi), “@attr: value” an attribute (@id: b2).&#10;• % for wildcard: user%id matches user_id and userId.&#10;• Limit search path: search only inside that subtree.&#10;• Number search: optional tag (or @attr), operator (= ≠ &gt; &lt;) and number.&#10;• Round: compares at the input&#x27;s decimals (1.23 matches 1.2345).&#10;• Show statistics: n, sum, mean, std dev, p50 / p95 / p99 of the matched numbers.&#10;Enter runs the search; Previous / Next step through the matches.">?</span><span id="active-slot-label"></span></div>
           <div class="search-field">
             <label for="advanced-search-query">Text search</label>
             <input id="advanced-search-query" type="text" placeholder="Tag, attribute, text, or tag: value" />
@@ -253,7 +256,7 @@
         </div>
 
         <div class="rail-section">
-          <div class="rail-title">Value extractor</div>
+          <div class="rail-title">Value extractor<span class="help" data-help="Collects the text of every matching tag, or the value of every @attribute (a bare name matches both), optionally only inside a path.&#10;Quote, separator and ( ) shape the list for a SQL IN (...) clause; quotes inside values are doubled. Changing an option re-formats the last result.">?</span></div>
           <div class="search-field">
             <label for="key-extractor-key">Tag or @attribute name</label>
             <input id="key-extractor-key" type="text" placeholder="e.g. author, or @id" />
@@ -287,7 +290,7 @@
         </div>
 
         <div class="rail-section">
-          <div class="rail-title">Table navigation</div>
+          <div class="rail-title">Table navigation<span class="help" data-help="In Table mode, opens or closes the table group at a tag path (e.g. body/book).&#10;Paths copied from the tree work too: the [n] indexes are ignored.">?</span></div>
           <div class="search-field">
             <label for="table-path">Table path</label>
             <input id="table-path" type="text" placeholder="body/book/content_item" />
@@ -300,7 +303,7 @@
         </div>
 
         <div class="rail-section">
-          <div class="rail-title">View</div>
+          <div class="rail-title">View<span class="help" data-help="Tree font size, from 8 to 24 px.&#10;Alt+click a + / − toggle to expand or collapse its whole subtree.">?</span></div>
           <div class="font-size-controls" aria-label="Tree font size">
             <span title="Tree font size">Font</span>
             <button id="btn-font-minus" class="btn" title="Decrease font size">−</button>

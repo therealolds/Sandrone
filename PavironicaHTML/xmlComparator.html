@@ -6,6 +6,7 @@
     <title>XML Comparator • Pavironica</title>
     <script>(function(){try{const t=localStorage.getItem('theme'); if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
     <link rel="stylesheet" href="../assets/css/style.css" />
+    <script src="../assets/js/help.js" defer></script>
     <style>
       /* theme vars provided by shared CSS */
       * { box-sizing: border-box; }
@@ -39,7 +40,7 @@
     </header>
     <main>
       <div class="card controls">
-        <label><input type="checkbox" id="order-sensitive" checked /> order-sensitive</label>
+        <label><input type="checkbox" id="order-sensitive" checked /> order-sensitive<span class="help" data-help="On: the order of child elements matters.&#10;Off: children are matched regardless of their order.&#10;The results list missing elements, different attribute values and different text.">?</span></label>
         <button id="btn-compare" class="btn">Compare</button>
         <span id="status" class="muted"></span>
       </div>

@@ -6,6 +6,7 @@
     <title>Poster Maker · Pavironica</title>
     <script>(function(){try{const t=localStorage.getItem('theme'); if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
     <link rel="stylesheet" href="../assets/css/style.css" />
+    <script src="../assets/js/help.js" defer></script>
     <style>
       * { box-sizing: border-box; }
       body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans"; }
@@ -112,7 +113,7 @@
 
         <div class="row" style="margin-top:12px;">
           <div class="field">
-            <label>Output paper</label>
+            <label>Output paper<span class="help" data-help="The paper you&#x27;ll print on. Choose Custom… to enter any width × height in cm.">?</span></label>
             <select id="paperSelect">
               <option value="a5">A5 (14.8 × 21.0 cm)</option>
               <option value="a4" selected>A4 (21.0 × 29.7 cm)</option>
@@ -132,7 +133,7 @@
             <input type="number" id="paperHCm" value="29.7" step="0.1" min="5" />
           </div>
           <div class="field">
-            <label>How to fit the image</label>
+            <label>How to fit the image<span class="help" data-help="• Fill and crop: fills the print size, cutting off what overflows&#10;• Stretch: distorts the image to fill exactly&#10;• Fit without cropping: keeps the whole image, with white borders">?</span></label>
             <select id="fitMode">
               <option value="cover" selected>Fill and crop the overflow</option>
               <option value="stretch">Stretch to fill exactly</option>
@@ -151,7 +152,7 @@
             <input type="number" id="overlapCm" value="0" step="0.1" min="0" max="5" />
           </div>
           <div class="field">
-            <label>Quality (DPI)</label>
+            <label>Quality (DPI)<span class="help" data-help="Output resolution: 120 draft, 150 good, 200 high (slower to generate and print).">?</span></label>
             <select id="dpiSelect">
               <option value="120">Draft (120)</option>
               <option value="150" selected>Good (150)</option>
@@ -180,7 +181,7 @@
       </div>
 
       <div class="card" id="previewCard" style="display:none;">
-        <h2>Sheet layout preview</h2>
+        <h2>Sheet layout preview<span class="help" data-help="Each sheet is labelled R(row)C(column). Print at 100% / Actual size — not “Fit to page” — then line the sheets up using the corner marks.">?</span></h2>
         <div class="preview-grid" id="previewGrid"></div>
       </div>
     </main>

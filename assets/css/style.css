@@ -93,6 +93,12 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 /* Controls card should not highlight on hover */
 .card.controls:hover { border-color: var(--border); box-shadow: none; transform: none; }
 
+/* Help icons + tooltip (see assets/js/help.js) */
+.help { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 6px; border: 1px solid var(--border); border-radius: 50%; background: var(--input); color: var(--muted); font-size: 10px; font-weight: 700; line-height: 1; font-style: normal; text-transform: none; letter-spacing: 0; vertical-align: middle; cursor: help; user-select: none; flex-shrink: 0; }
+.help:hover, .help:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+.help-tip { position: fixed; z-index: 10000; max-width: 340px; padding: 8px 11px; background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,0.35); font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans"; font-size: 12px; font-weight: 400; line-height: 1.5; text-align: left; text-transform: none; letter-spacing: 0; white-space: pre-line; pointer-events: none; }
+.help-tip[hidden] { display: none; }
+
 /* Light theme: increase saturation/contrast for JSON/XML tokens */
 :root[data-theme="light"] .key { color: #1d4ed8; }
 :root[data-theme="light"] .string { color: #15803d; }

@@ -6,6 +6,7 @@
     <title>CSV Comparator • Pavironica</title>
     <script>(function(){try{const t=localStorage.getItem('theme'); if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
     <link rel="stylesheet" href="../assets/css/style.css" />
+    <script src="../assets/js/help.js" defer></script>
     <style>
       /* theme vars from shared CSS */
       *{box-sizing:border-box}
@@ -70,7 +71,7 @@
       </div>
 
       <div class="card result">
-        <div class="muted" style="margin-bottom:8px;">Results</div>
+        <div class="muted" style="margin-bottom:8px;">Results<span class="help" data-help="Rows present in one file but not in the other.&#10;The comparison counts duplicates: a row twice in A and once in B is reported once as missing in B.">?</span></div>
         <div id="summary" class="muted" style="margin-bottom:8px;"></div>
         <div class="grid-2">
           <div>

@@ -6,6 +6,7 @@
     <title>JSON Viewer - Pavironica</title>
     <script>(function(){try{const t=localStorage.getItem('theme'); if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
     <link rel="stylesheet" href="../assets/css/style.css" />
+    <script src="../assets/js/help.js" defer></script>
     <style>
       * { box-sizing: border-box; }
       html, body { height: 100%; }
@@ -166,6 +167,7 @@
         <button class="slot-chip" data-slot="m2">M2</button>
         <button class="slot-chip" data-slot="m3">M3</button>
       </div>
+      <span class="help" data-help="Memory slots, kept until the tab is closed:&#10;• Click: show / hide the slot as a column&#10;• Shift / Ctrl / Alt + click: save the editor content into it&#10;• Double-click: load it back into the editor&#10;• Right-click: rename&#10;Clicking a node in a column makes that column active for path, search and extractor.">?</span>
       <span class="toolbar-sep"></span>
       <button id="btn-open-comparator" class="btn-ghost" title="Send two JSONs to the JSON Comparator in a new tab">→ Comparator</button>
       <span id="status" class="muted"></span>
@@ -177,7 +179,7 @@
       <!-- Editor pane -->
       <section class="pane editor-pane">
         <div class="pane-header">
-          <span>Editor</span>
+          <span>Editor<span class="help" data-help="Paste with Ctrl+V anywhere on the page, drop a .json file, or use Open file — the tree updates as you type.&#10;Format pretty-prints with the chosen indent.&#10;Invalid JSON: the line turns red and the banner offers “Jump to line”.">?</span></span>
           <span id="editor-meta" class="pane-meta muted"></span>
           <button id="btn-editor-collapse" class="pane-btn" title="Collapse editor">◀ collapse</button>
         </div>
@@ -199,12 +201,12 @@
       <!-- Tools rail -->
       <aside class="pane rail">
         <div class="rail-section">
-          <div class="rail-title">Selected path<span id="path-slot-label"></span></div>
+          <div class="rail-title">Selected path<span class="help" data-help="Click a line in the tree to see its full path (e.g. root&gt;data&gt;users&gt;).&#10;Paste it into “Limit search path” to work on a subtree only.&#10;During a search it shows the current match, its type and value.">?</span><span id="path-slot-label"></span></div>
           <pre id="selected-path" class="path-output">Click a line in the tree to see its path.</pre>
         </div>
 
         <div class="rail-section">
-          <div class="rail-title">Advanced search<span id="active-slot-label"></span></div>
+          <div class="rail-title">Advanced search<span class="help" data-help="Searches the active column. Text and number conditions can be combined.&#10;• Text search: keys or values containing the term; “key: value” matches a specific pair.&#10;• % for wildcard: user%id matches user_id and userId.&#10;• Limit search path: search only inside that subtree.&#10;• Number search: optional key, operator (= ≠ &gt; &lt;) and number.&#10;• Round: compares at the input&#x27;s decimals (1.23 matches 1.2345).&#10;• Show statistics: n, sum, mean, std dev, p50 / p95 / p99 of the matched numbers.&#10;Enter runs the search; Previous / Next step through the matches.">?</span><span id="active-slot-label"></span></div>
           <div class="search-field">
             <label for="advanced-search-query">Text search</label>
             <input id="advanced-search-query" type="text" placeholder="Word, phrase, or key: value" />
@@ -246,7 +248,7 @@
         </div>
 
         <div class="rail-section">
-          <div class="rail-title">Key value extractor</div>
+          <div class="rail-title">Key value extractor<span class="help" data-help="Collects every value stored under a key, at any depth (optionally only inside a path).&#10;Quote, separator and ( ) shape the list for a SQL IN (...) clause; quotes inside values are doubled (O&#x27;Brien → &#x27;O&#x27;&#x27;Brien&#x27;).&#10;null stays unquoted, objects and arrays come out as compact JSON. Changing an option re-formats the last result.">?</span></div>
           <div class="search-field">
             <label for="key-extractor-key">Key name</label>
             <input id="key-extractor-key" type="text" placeholder="Key name to extract values for" />
@@ -280,7 +282,7 @@
         </div>
 
         <div class="rail-section">
-          <div class="rail-title">View</div>
+          <div class="rail-title">View<span class="help" data-help="Tree font size, from 8 to 24 px.&#10;Alt+click a + / − toggle to expand or collapse its whole subtree.">?</span></div>
           <div class="font-size-controls" aria-label="Tree font size">
             <span title="Tree font size">Font</span>
             <button id="btn-font-minus" class="btn" title="Decrease font size">−</button>

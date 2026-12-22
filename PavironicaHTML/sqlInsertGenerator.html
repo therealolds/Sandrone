@@ -6,6 +6,7 @@
     <title>SQL Insert Generator - Pavironica</title>
     <script>(function(){try{const t=localStorage.getItem('theme'); if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
     <link rel="stylesheet" href="../assets/css/style.css" />
+    <script src="../assets/js/help.js" defer></script>
     <style>
       *{box-sizing:border-box}
       body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Helvetica Neue,Arial,Noto Sans}
@@ -48,7 +49,7 @@
     <main>
       <div class="card controls">
         <div class="controls-grid">
-          <label>Delimiter
+          <label><span>Delimiter<span class="help" data-help="Single character between CSV fields. Leave it empty to auto-detect it (comma, semicolon or tab).">?</span></span>
             <input id="delimiter" type="text" value=";" maxlength="1" />
           </label>
           <label>Table name
@@ -62,7 +63,7 @@
       </div>
 
       <div class="card">
-        <div class="muted" style="margin-bottom:6px;">Schema Import (optional)</div>
+        <div class="muted" style="margin-bottom:6px;">Schema Import (optional)<span class="help" data-help="Paste “COLUMN TYPE” lines (e.g. from a table definition) and press Apply Schema to set the Quote toggles for you: text and date types are quoted, numeric types are not.">?</span></div>
         <textarea id="schema-input" style="min-height:120px" placeholder="Paste column definitions to auto-configure Quote settings:&#10;&#10;CAP  NUMBER&#10;NAME  VARCHAR&#10;SURNAME  VARCHAR&#10;PROFESSION  VARCHAR"></textarea>
         <div style="margin-top:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
           <button id="btn-apply-schema" class="btn">Apply Schema</button>
@@ -72,7 +73,7 @@
       </div>
 
       <div class="card">
-        <div class="muted" style="margin-bottom:6px;">CSV Source</div>
+        <div class="muted" style="margin-bottom:6px;">CSV Source<span class="help" data-help="Paste CSV text or upload a file. The first row must hold the column names.">?</span></div>
         <textarea id="csv-input" placeholder="CAP;NAME;SURNAME;PROFESSION&#10;41100;Sandrone;Pavironici;Contadino"></textarea>
         <label style="margin-top:8px;">Or upload a CSV file
           <input type="file" id="file-input" accept=".csv,text/csv,.txt" />
@@ -80,7 +81,7 @@
       </div>
 
       <div class="card">
-        <div class="muted" style="margin-bottom:6px;">Detected columns</div>
+        <div class="muted" style="margin-bottom:6px;">Detected columns<span class="help" data-help="One entry per CSV column. Turn Quote off for numeric columns so their values stay unquoted.&#10;Generate SQL writes one INSERT INTO table (...) VALUES (...); per row.">?</span></div>
         <div id="columns-preview" class="preview muted">No columns yet.</div>
         <div style="margin-top:10px;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;">
           <button id="btn-generate-columns" class="btn">Generate SQL</button>

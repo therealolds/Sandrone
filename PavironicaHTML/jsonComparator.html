@@ -6,6 +6,7 @@
     <title>JSON Comparator • Pavironica</title>
     <script>(function(){try{const t=localStorage.getItem('theme'); if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
     <link rel="stylesheet" href="../assets/css/style.css" />
+    <script src="../assets/js/help.js" defer></script>
     <style>
       /* theme vars are defined in shared CSS */
       * { box-sizing: border-box; }
@@ -42,7 +43,7 @@
     <main>
       <div class="card controls">
         <div>
-          <strong>Mode:</strong>
+          <strong>Mode:</strong><span class="help" data-help="• full: structural diff, ignores key order and array order&#10;• ordered: structural diff, keys sorted but array order matters&#10;• exact: raw line-by-line text diff — whitespace and key order count&#10;In the results, + marks lines only in B, − lines only in A. Format pretty-prints both inputs.">?</span>
           <label><input type="radio" name="mode" value="full" checked /> full (ignore array order)</label>
           <label><input type="radio" name="mode" value="ordered" /> ordered (preserve array order)</label>
           <label><input type="radio" name="mode" value="exact" /> exact (raw text)</label>
