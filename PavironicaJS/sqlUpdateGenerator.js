@@ -1,128 +1,9 @@
 // SQL Update Generator utilities
 // Parses CSV-like text and builds UPDATE statements row by row.
 
-const DEFAULT_DELIMS = [';', ',', '\t', '|'];
+import { detectDelimiter, parseCsv, rowsToObjects, assertUniqueColumns, formatSqlValue } from './csvParser.js';
 
-function getFirstContentLine(text) {
-  const lines = (text || '').split(/\r?\n/);
-  for (const line of lines) {
-    if (line.trim().length) return line;
-  }
-  return '';
-}
-
-export function detectDelimiter(sample) {
-  const firstLine = getFirstContentLine(sample);
-  if (!firstLine) return ';';
-  let best = ';';
-  let bestCount = -1;
-  for (const delim of DEFAULT_DELIMS) {
-    const re = new RegExp(escapeRegExp(delim), 'g');
-    const count = (firstLine.match(re) || []).length;
-    if (count > bestCount) {
-      best = delim;
-      bestCount = count;
-    }
-  }
-  return best;
-}
-
-function escapeRegExp(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-export function parseCsv(text, opts = {}) {
-  const input = String(text ?? '');
-  const delimiter = (opts.delimiter && opts.delimiter.length)
-    ? opts.delimiter[0]
-    : detectDelimiter(input);
-  const hasHeader = opts.hasHeader !== false;
-  const skipEmptyRows = opts.skipEmptyRows !== false;
-
-  const rows = [];
-  let field = '';
-  let row = [];
-  let inQuotes = false;
-
-  const pushField = () => {
-    row.push(field);
-    field = '';
-  };
-
-  const pushRow = () => {
-    if (row.length === 0 || (skipEmptyRows && row.every((cell) => !String(cell || '').trim()))) {
-      row = [];
-      return;
-    }
-    rows.push(row);
-    row = [];
-  };
-
-  for (let i = 0; i < input.length; i++) {
-    const char = input[i];
-    if (char === '"') {
-      if (inQuotes && input[i + 1] === '"') {
-        field += '"';
-        i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-      continue;
-    }
-    if (!inQuotes && (char === '\n' || char === '\r')) {
-      if (char === '\r' && input[i + 1] === '\n') i++;
-      pushField();
-      pushRow();
-      continue;
-    }
-    if (!inQuotes && char === delimiter) {
-      pushField();
-      continue;
-    }
-    field += char;
-  }
-  pushField();
-  if (row.length || field.length) pushRow();
-
-  if (!rows.length) {
-    return { headers: [], rows: [], delimiter };
-  }
-
-  const headers = hasHeader ? rows.shift().map((h, idx) => (h && h.trim()) ? h.trim() : `COL_${idx + 1}`) :
-    rows[0].map((_, idx) => `COL_${idx + 1}`);
-
-  // Normalize row widths
-  const normalizedRows = rows.map((r) => {
-    const rowCopy = Array.from(headers, (_, idx) => r[idx] ?? '');
-    return rowCopy;
-  });
-
-  return { headers, rows: normalizedRows, delimiter };
-}
-
-export function rowsToObjects(headers, rows) {
-  const objs = [];
-  for (const row of rows) {
-    const obj = {};
-    headers.forEach((h, idx) => {
-      obj[h] = row[idx] ?? '';
-    });
-    objs.push(obj);
-  }
-  return objs;
-}
-
-function escapeSqlValue(value) {
-  return String(value ?? '').replace(/'/g, "''");
-}
-
-function formatValue(value, opts = {}) {
-  const trimmed = opts.trimValues !== false ? String(value ?? '').trim() : String(value ?? '');
-  if (!trimmed.length) return 'NULL';
-  const quote = opts.quote !== false;
-  if (!quote) return trimmed;
-  return `'${escapeSqlValue(trimmed)}'`;
-}
+export { detectDelimiter, parseCsv, rowsToObjects };
 
 export function generateUpdateStatements(records, config) {
   if (!Array.isArray(records) || !records.length) {
@@ -140,6 +21,7 @@ export function generateUpdateStatements(records, config) {
   const defaultQuote = config?.defaultQuote !== false;
   const columnQuoteMap = config?.columnQuoteMap || {};
   const columnUpdateMap = config?.columnUpdateMap || {};
+  const stats = { convertedNumbers: 0 };
 
   const getQuoteForColumn = (col) => {
     if (Object.prototype.hasOwnProperty.call(columnQuoteMap, col)) {
@@ -147,6 +29,8 @@ export function generateUpdateStatements(records, config) {
     }
     return defaultQuote;
   };
+  const format = (col, value) =>
+    formatSqlValue(value, { trimValues, quote: getQuoteForColumn(col), delimiter: config?.delimiter, stats });
   const shouldUpdateColumn = (col) => {
     if (Object.prototype.hasOwnProperty.call(columnUpdateMap, col)) {
       return !!columnUpdateMap[col];
@@ -169,19 +53,19 @@ export function generateUpdateStatements(records, config) {
     const assignments = [];
     for (const [key, value] of Object.entries(row)) {
       if (!shouldUpdateColumn(key)) continue;
-      assignments.push(`${key} = ${formatValue(value, { trimValues, quote: getQuoteForColumn(key) })}`);
+      assignments.push(`${key} = ${format(key, value)}`);
     }
     if (!assignments.length) {
       skipped.push(index + 1);
       continue;
     }
     const whereClause = whereColumns
-      .map((col) => `${col} = ${formatValue(row[col], { trimValues, quote: getQuoteForColumn(col) })}`)
+      .map((col) => `${col} = ${format(col, row[col])}`)
       .join(' AND ');
     statements.push(`UPDATE ${tableName} SET ${assignments.join(', ')} WHERE ${whereClause};`);
   }
 
-  return { statements, skipped };
+  return { statements, skipped, ...stats };
 }
 
 export function buildUpdatesFromCsv(text, config, opts = {}) {
@@ -189,8 +73,9 @@ export function buildUpdatesFromCsv(text, config, opts = {}) {
   if (!parsed.headers.length) {
     throw new Error('CSV appears empty or lacks headers.');
   }
+  assertUniqueColumns(parsed.headers);
   const records = rowsToObjects(parsed.headers, parsed.rows);
-  return generateUpdateStatements(records, config);
+  return generateUpdateStatements(records, { delimiter: parsed.delimiter, ...config });
 }
 
 export default {

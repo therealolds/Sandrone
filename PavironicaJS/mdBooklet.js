@@ -11,14 +11,17 @@
 //
 // Markdown support is intentionally simple (this is a booklet layout tool, not
 // a full Markdown renderer):
-//   # / ## / ### headings   -> section titles (an H1 starts a new page)
-//   - item / * item / 1. i  -> bullet lines
+//   # / ## / ### headings   -> section titles (an H1 starts a new page; #### and deeper = ###)
+//   - item / * item         -> bullet lines
+//   1. item                 -> numbered lines (the number is kept as written)
 //   --- (3+ - or * or _)    -> forced page break
 //   blank line              -> paragraph/stanza break
 // Every other line is kept as its own line (wrapped only if it doesn't fit the
 // page width) rather than reflowed into a single block — this preserves manual
 // line breaks, which matters for lyrics, poems and lists.
 // Inline emphasis markers (**bold**, *italic*, `code`) are stripped, not styled.
+// Links are printed as "text (address)"; pictures only as their description.
+// A heading is never left alone at the bottom of a page.
 // Supported characters: Latin-1 (accented Italian/English/etc.) plus common
 // "smart" punctuation. Anything else (emoji, CJK, ...) renders as "?".
 
@@ -50,19 +53,35 @@ function baselineY(topY, size) {
 // ---------------------------------------------------------------------------
 // markdown parsing
 // ---------------------------------------------------------------------------
+// Characters parked in the private use area aren't read as markup.
+const park = (s) => s.replace(/[\\`*_{}[\]()#+.!>~-]/g, (c) => String.fromCharCode(0xe000 + c.charCodeAt(0)));
+
+// On paper a link can't be clicked: its address is printed after the text. Links within the
+// document (#section) and addresses already used as text are left out.
+function printedLink(text, url) {
+  const address = url.replace(/^mailto:/i, '');
+  if (!text.trim()) return park(address);
+  return address.startsWith('#') || address === text.trim() ? text : `${text} (${park(address)})`;
+}
+
 function cleanInline(s) {
+  const target = '\\(\\s*<?((?:[^\\s()<>]|\\([^\\s()]*\\))*)>?(?:\\s+(?:"[^"]*"|\'[^\']*\'))?\\s*\\)'; // (url "title")
   return s
-    .replace(/\\([\\`*_{}[\]()#+.!>~-])/g, '$1')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\\([\\`*_{}[\]()#+.!>~-])/g, (_, c) => park(c))
+    .replace(new RegExp(`!\\[([^\\]]*)\\]${target}`, 'g'), '$1') // pictures: only their description
+    .replace(new RegExp(`\\[([^\\]]*)\\]${target}`, 'g'), (_, text, url) => printedLink(text, url))
+    .replace(/<((?:https?:\/\/|mailto:)[^\s<>]+)>/gi, (_, url) => printedLink('', url))
+    .replace(/\*\*(?!\s)([^*]+)(?<!\s)\*\*/g, '$1')
     .replace(/__([^_]+)__/g, '$1')
-    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/\*(?!\s)([^*]+)(?<!\s)\*/g, '$1') // not 2 * 3 * 4
     .replace(/(?<![A-Za-z0-9])_([^_]+)_(?![A-Za-z0-9])/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
+    .replace(/[\ue000-\ue07f]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xe000))
     .trim();
 }
 
 export function parseMarkdown(text) {
-  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+  const lines = String(text || '').normalize('NFC').replace(/\r\n?/g, '\n').split('\n');
   const blocks = [];
   for (const raw of lines) {
     const trimmed = raw.trim();
@@ -73,14 +92,14 @@ export function parseMarkdown(text) {
       blocks.push({ type: 'h1', text: cleanInline(m[1]) });
     } else if ((m = /^##\s+(.+)$/.exec(trimmed))) {
       blocks.push({ type: 'h2', text: cleanInline(m[1]) });
-    } else if ((m = /^###\s+(.+)$/.exec(trimmed))) {
+    } else if ((m = /^#{3,6}\s+(.+)$/.exec(trimmed))) {
       blocks.push({ type: 'h3', text: cleanInline(m[1]) });
     } else if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
       blocks.push({ type: 'hr' });
     } else if ((m = /^[-*]\s+(.+)$/.exec(trimmed))) {
       blocks.push({ type: 'li', text: cleanInline(m[1]) });
-    } else if ((m = /^\d+\.\s+(.+)$/.exec(trimmed))) {
-      blocks.push({ type: 'li', text: cleanInline(m[1]) });
+    } else if ((m = /^(\d+\.)\s+(.+)$/.exec(trimmed))) {
+      blocks.push({ type: 'li', marker: m[1], text: cleanInline(m[2]) });
     } else {
       blocks.push({ type: 'p', text: cleanInline(trimmed) });
     }
@@ -161,6 +180,7 @@ function truncateToWidth(text, fontTag, sizePt, maxWidth) {
 // body pagination
 // ---------------------------------------------------------------------------
 function layoutBody(blocks, opts) {
+  const pageH = CONTENT_TOP_Y - MARGIN_BOTTOM;
   const bodySize = opts.bodySize;
   const bodyLineH = bodySize * 1.32;
   const paraGap = bodySize * 0.55;
@@ -180,12 +200,46 @@ function layoutBody(blocks, opts) {
   function ensureRoom(h) {
     if (cursorY - h < MARGIN_BOTTOM) finishPage();
   }
+  const isHeading = (b) => b?.type === 'h1' || b?.type === 'h2' || b?.type === 'h3';
+  function headingHeight(block) {
+    const st = HEADING_STYLE[block.type];
+    return (st.before || 0) + wrapText(block.text, st.font, st.size, CONTENT_W).length * st.lineH + (st.ruleGap || 0) + st.afterGap;
+  }
+  function textBox(block) {
+    const isLi = block.type === 'li';
+    const marker = block.marker || '•';
+    const indent = isLi ? Math.max(11, textWidth(marker, 'F1', bodySize) + 4) : 0;
+    return { isLi, marker, indent, lines: wrapText(block.text, 'F1', bodySize, CONTENT_W - indent) };
+  }
+  // Room needed by the heading at blocks[i] together with what it introduces (more headings,
+  // then the first text block), so that it's never left alone at the bottom of a page.
+  function headingGroupHeight(i) {
+    let headings = 0;
+    let gaps = 0;
+    for (; i < blocks.length; i++) {
+      const block = blocks[i];
+      if (block.type === 'blank') { gaps += paraGap; continue; }
+      if (isHeading(block)) {
+        if (headings && block.type === 'h1' && opts.pageBreakOnH1) break;
+        headings += gaps + headingHeight(block);
+        gaps = 0;
+        continue;
+      }
+      if (block.type === 'hr') break;
+      const lines = textBox(block).lines.length;
+      const whole = headings + gaps + lines * bodyLineH;
+      return whole <= pageH ? whole : headings + gaps + Math.min(2, lines) * bodyLineH;
+    }
+    return headings;
+  }
+  let afterHeading = false; // the last thing on this page is a heading
 
-  for (const block of blocks) {
+  for (const [i, block] of blocks.entries()) {
     if (block.type === 'blank') {
       cursorY -= paraGap;
       continue;
     }
+    if (isHeading(block) && !firstOnPage && !afterHeading) ensureRoom(headingGroupHeight(i));
     if (block.type === 'hr') {
       if (!firstOnPage) finishPage();
       continue;
@@ -193,38 +247,45 @@ function layoutBody(blocks, opts) {
     if (block.type === 'h1') {
       if (opts.pageBreakOnH1 && !firstOnPage) finishPage();
       const st = HEADING_STYLE.h1;
-      ensureRoom(st.lineH + st.ruleGap + st.afterGap);
-      content += textOp(st.font, st.size, MARGIN_LEFT, baselineY(cursorY, st.size), block.text, [0.07, 0.07, 0.07]);
-      cursorY -= st.lineH;
-      content += ruleOp(MARGIN_LEFT, cursorY + st.ruleGap, A5_W - MARGIN_RIGHT);
+      const lines = wrapText(block.text, st.font, st.size, CONTENT_W);
+      ensureRoom(lines.length * st.lineH + st.ruleGap + st.afterGap);
+      for (const line of lines) {
+        content += textOp(st.font, st.size, MARGIN_LEFT, baselineY(cursorY, st.size), line, [0.07, 0.07, 0.07]);
+        cursorY -= st.lineH;
+      }
+      content += ruleOp(MARGIN_LEFT, cursorY, A5_W - MARGIN_RIGHT); // below the descenders
       cursorY -= st.afterGap;
       headings.push({ text: block.text });
       firstOnPage = false;
+      afterHeading = true;
       continue;
     }
     if (block.type === 'h2' || block.type === 'h3') {
       const st = HEADING_STYLE[block.type];
-      ensureRoom(st.before + st.lineH + st.afterGap);
+      const lines = wrapText(block.text, st.font, st.size, CONTENT_W);
+      ensureRoom(st.before + lines.length * st.lineH + st.afterGap);
       cursorY -= st.before;
-      content += textOp(st.font, st.size, MARGIN_LEFT, baselineY(cursorY, st.size), block.text, [0.1, 0.1, 0.1]);
-      cursorY -= st.lineH + st.afterGap;
+      for (const line of lines) {
+        content += textOp(st.font, st.size, MARGIN_LEFT, baselineY(cursorY, st.size), line, [0.1, 0.1, 0.1]);
+        cursorY -= st.lineH;
+      }
+      cursorY -= st.afterGap;
       firstOnPage = false;
+      afterHeading = true;
       continue;
     }
     // 'p' or 'li'
-    const isLi = block.type === 'li';
-    const indent = isLi ? 11 : 0;
-    const maxWidth = CONTENT_W - indent;
-    const lines = wrapText(block.text, 'F1', bodySize, maxWidth);
+    const { isLi, marker, indent, lines } = textBox(block);
     const blockHeight = lines.length * bodyLineH;
-    const fullPageUsable = CONTENT_TOP_Y - MARGIN_BOTTOM;
-    if (!firstOnPage && blockHeight <= fullPageUsable && cursorY - blockHeight < MARGIN_BOTTOM) {
+    // A block moves to the next page rather than being split, unless that would leave a heading alone.
+    if (!firstOnPage && !afterHeading && blockHeight <= pageH && cursorY - blockHeight < MARGIN_BOTTOM) {
       finishPage();
     }
+    afterHeading = false;
     lines.forEach((line, i) => {
       ensureRoom(bodyLineH);
       if (isLi && i === 0) {
-        content += textOp('F1', bodySize, MARGIN_LEFT, baselineY(cursorY, bodySize), '•', [0.2, 0.2, 0.2]);
+        content += textOp('F1', bodySize, MARGIN_LEFT, baselineY(cursorY, bodySize), marker, [0.2, 0.2, 0.2]);
       }
       content += textOp('F1', bodySize, MARGIN_LEFT + indent, baselineY(cursorY, bodySize), line, [0.07, 0.07, 0.07]);
       cursorY -= bodyLineH;
@@ -246,7 +307,13 @@ function centerX(text, fontTag, size) {
 function buildCoverPage(title, pageCount) {
   let content = '';
   const size = 28;
-  content += textOp('F5', size, centerX(title, 'F5', size), A5_H - 92 * MM, title, [0.07, 0.07, 0.07]);
+  const lineH = 33;
+  // The last line sits just above the rule; longer titles grow upwards.
+  const lines = wrapText(title, 'F5', size, CONTENT_W);
+  lines.forEach((line, i) => {
+    const y = A5_H - 92 * MM + (lines.length - 1 - i) * lineH;
+    content += textOp('F5', size, centerX(line, 'F5', size), y, line, [0.07, 0.07, 0.07]);
+  });
   content += ruleOp(A5_W / 2 - 22 * MM, A5_H - 100 * MM, A5_W / 2 + 22 * MM, 0.8, [0.2, 0.2, 0.2]);
   const sub = `${pageCount} PAGIN${pageCount === 1 ? 'A' : 'E'}`;
   content += textOp('F1', 10.5, centerX(sub, 'F1', 10.5), A5_H - 112 * MM, sub, [0.45, 0.45, 0.45]);
@@ -263,7 +330,7 @@ function buildTocPages(entries) {
   let cursorY = CONTENT_TOP_Y;
   content += textOp('F5', 16, MARGIN_LEFT, baselineY(cursorY, 16), 'Indice', [0.07, 0.07, 0.07]);
   cursorY -= 16 * 1.15;
-  content += ruleOp(MARGIN_LEFT, cursorY + 3, A5_W - MARGIN_RIGHT);
+  content += ruleOp(MARGIN_LEFT, cursorY, A5_W - MARGIN_RIGHT);
   cursorY -= 10;
   for (const e of entries) {
     if (cursorY - lineH < MARGIN_BOTTOM) {
@@ -311,14 +378,14 @@ export function readFileAsText(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Impossibile leggere il file.'));
+    reader.onerror = () => reject(new Error('Could not read the file.'));
     reader.readAsText(file, 'utf-8');
   });
 }
 
 export function generateBooklet(markdownText, options = {}) {
   const opts = {
-    title: (options.title || 'Documento').trim() || 'Documento',
+    title: (options.title || 'Documento').normalize('NFC').trim() || 'Documento',
     bodySize: Math.min(14, Math.max(7, Number(options.bodySize) || 10.5)),
     pageBreakOnH1: options.pageBreakOnH1 !== false,
     includeToc: options.includeToc !== false,
@@ -326,11 +393,11 @@ export function generateBooklet(markdownText, options = {}) {
     signature: options.signature ? Number(options.signature) : null,
   };
   if (opts.signature != null && (opts.signature % 4 !== 0 || opts.signature < 4)) {
-    throw new Error('La dimensione del fascicolo deve essere un multiplo di 4 (es. 16, 32...).');
+    throw new Error('The signature size must be a multiple of 4 (e.g. 16, 32...).');
   }
 
   const blocks = parseMarkdown(markdownText);
-  if (!blocks.length) throw new Error('Nessun contenuto trovato nel file markdown.');
+  if (!blocks.length) throw new Error('The markdown text has no content.');
 
   const bodyPages = layoutBody(blocks, opts);
 

@@ -124,7 +124,7 @@
         const token = ++previewToken;
         thumbs.innerHTML = '';
         const f = file.files?.[0];
-        if (!f) return;
+        if (!f) { btn.disabled = false; setStatus('Choose an image to begin.'); return; }
         const k = Math.max(1, parseInt(splits.value, 10) || 1);
         setStatus('Preparing preview...');
         btn.disabled = true;
@@ -166,7 +166,7 @@
         btn.disabled = true;
         try {
           const count = await sliceAndDownload(f, k, { ...currentOpts() });
-          setStatus(`Downloaded ${count} file(s).`);
+          setStatus(count ? `Downloaded ${count} file(s).` : 'Cancelled.');
         } catch (e) {
           console.error(e);
           setStatus((e && e.message) ? e.message : String(e));

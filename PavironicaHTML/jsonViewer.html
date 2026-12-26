@@ -325,6 +325,9 @@
 
     <script type="module">
       import { formatJson, renderTree, collapseAll } from "../PavironicaJS/jsonViewer.js";
+      import { parseJson, stringifyJson, isContainer, ExactNumber, toNumber, compareNumbers } from "../PavironicaJS/jsonText.js";
+      import { createLineGutter, countLines } from "../PavironicaJS/lineGutter.js";
+      import { openWithData, takeData } from "../PavironicaJS/handoff.js";
 
       const file              = document.getElementById('file');
       const input             = document.getElementById('input');
@@ -360,27 +363,16 @@
       const jsonErrorBanner = document.getElementById('json-error-banner');
       let currentErrorLine  = -1;
 
-      function buildLineNums(count, errLine) {
-        const parts = [];
-        for (let i = 1; i <= count; i++) {
-          const cls = i === errLine ? 'ln ln-err' : (i % 2 === 0 ? 'ln ln-even' : 'ln');
-          parts.push(`<span class="${cls}">${i}</span>`);
-        }
-        lineNums.innerHTML = parts.join('');
-      }
-
-      function updateEditorMeta() {
-        const text = input.value;
-        const lines = text ? text.split('\n').length : 0;
-        const err = currentErrorLine > 0 ? ' · ⚠ invalid' : '';
-        editorMeta.textContent = text.trim() ? `${lines} lines${err}` : '';
-        editorStripLabel.textContent = text.trim() ? `Editor ▶ · ${lines} lines${err}` : 'Editor ▶';
-      }
+      const updateGutter = createLineGutter(lineNums);
 
       function refreshLineNums() {
-        buildLineNums(input.value.split('\n').length, currentErrorLine);
+        const text = input.value;
+        const lines = countLines(text);
+        updateGutter(lines, currentErrorLine);
         lineNums.scrollTop = input.scrollTop;
-        updateEditorMeta();
+        const label = /\S/.test(text) ? `${lines} lines${currentErrorLine > 0 ? ' · ⚠ invalid' : ''}` : '';
+        editorMeta.textContent = label;
+        editorStripLabel.textContent = label ? `Editor ▶ · ${label}` : 'Editor ▶';
       }
 
       function escHtml(s) {
@@ -418,9 +410,7 @@
       function showParseError(jsonText, err) {
         const { line, col } = extractErrorLocation(jsonText, err);
         currentErrorLine = line;
-        buildLineNums(jsonText.split('\n').length, currentErrorLine);
-        lineNums.scrollTop = input.scrollTop;
-        updateEditorMeta();
+        refreshLineNums();
         const locLabel = line > 0 ? `Line ${line}${col > 0 ? `, col ${col}` : ''}` : '';
         jsonErrorBanner.innerHTML =
           `<span>⚠ ${locLabel ? `<strong>${locLabel}</strong> — ` : ''}${escHtml(err?.message ?? String(err))}</span>` +
@@ -438,7 +428,7 @@
         refreshLineNums();
       }
 
-      input.addEventListener('input',  () => { clearParseError(); refreshLineNums(); scheduleRender(); });
+      input.addEventListener('input',  () => { clearParseError(); scheduleRender(); });
       input.addEventListener('scroll', () => { lineNums.scrollTop = input.scrollTop; });
 
       function readIntoText(inputFile, target) {
@@ -448,7 +438,6 @@
         reader.onload = () => {
           target.value = reader.result ?? '';
           clearParseError();
-          refreshLineNums();
           refreshColumn('input');
           status.textContent = `Loaded ${f.name}`;
         };
@@ -581,7 +570,6 @@
         if (mem[i].value == null) { status.textContent = `M${i+1} is empty`; return; }
         input.value = mem[i].value;
         clearParseError();
-        refreshLineNums();
         refreshColumn('input');
         status.textContent = `Loaded M${i+1} into editor`;
       }
@@ -636,7 +624,7 @@
           return;
         }
         try {
-          renderTree(state.treeEl, JSON.parse(dataText));
+          renderTree(state.treeEl, parseJson(dataText));
           collapseAll(state.treeEl);
           if (slot === 'input') clearParseError();
         } catch (e) {
@@ -740,6 +728,7 @@
         searchResults = [];
         currentSearchIndex = -1;
         lastSearchDescription = '';
+        lastSearchHits = [];
         setSearchInfo(message);
         refreshSearchNav();
         numStatsPanel.classList.add('hidden');
@@ -848,7 +837,7 @@
             if (!Number.isInteger(index) || index < 0 || index >= current.length) return { ok: false, message: `Array index "${segment}" is out of range.` };
             current = current[index]; continue;
           }
-          if (current && typeof current === 'object') {
+          if (isContainer(current)) {
             if (!Object.prototype.hasOwnProperty.call(current, segment)) return { ok: false, message: `Path segment "${segment}" was not found.` };
             current = current[segment]; continue;
           }
@@ -883,8 +872,8 @@
             return source.includes(fixedNeedle);
           };
         }
-        const regexSource = escapeRegex(needle).replace(/%/g, '.');
-        const regex = new RegExp(regexSource, caseSensitive ? '' : 'i');
+        const regexSource = escapeRegex(needle).replace(/%/g, '.*'); // like SQL's %: any text, even none
+        const regex = new RegExp(regexSource, caseSensitive ? 's' : 'si');
         return (haystack) => regex.test(String(haystack ?? ''));
       }
 
@@ -895,7 +884,7 @@
           value.forEach((item, idx) => collectSearchMatches(item, matcher, pathSegments.concat(idx), out, true));
           return;
         }
-        if (value && typeof value === 'object') {
+        if (isContainer(value)) {
           Object.keys(value).forEach((k) => {
             if (textIncludes(k, matcher)) out.push({ kind: 'key', pathSegments: pathSegments.concat(k), focusPath: pathSegments.concat(k), matchText: k });
             collectSearchMatches(value[k], matcher, pathSegments.concat(k), out, false);
@@ -913,11 +902,11 @@
           value.forEach((item, idx) => collectKeyValueMatches(item, keyMatcher, valMatcher, pathSegments.concat(idx), out));
           return;
         }
-        if (value && typeof value === 'object') {
+        if (isContainer(value)) {
           Object.keys(value).forEach((k) => {
             if (keyMatcher(k)) {
               const child = value[k];
-              if (child === null || typeof child !== 'object') {
+              if (!isContainer(child)) {
                 const scalar = child === null ? 'null' : String(child);
                 if (valMatcher(scalar)) {
                   const path = pathSegments.concat(k);
@@ -930,24 +919,28 @@
         }
       }
 
+      function roundTo(value, decimals) {
+        const integer = /^[+-]?\d+$/.test(String(value)); // nothing to round: keep every digit
+        const n = Number(value);
+        return integer || !Number.isFinite(n) ? value : Number(n.toFixed(decimals));
+      }
+
       function collectNumberMatches(value, numCfg, pathSegments = [], out = [], parentIsArray = false, parentKey = null) {
         if (Array.isArray(value)) {
           value.forEach((item, idx) => collectNumberMatches(item, numCfg, pathSegments.concat(idx), out, true, null));
           return;
         }
-        if (value && typeof value === 'object') {
+        if (isContainer(value)) {
           Object.keys(value).forEach((k) => collectNumberMatches(value[k], numCfg, pathSegments.concat(k), out, false, k));
           return;
         }
-        if (typeof value !== 'number' || !Number.isFinite(value)) return;
+        if (typeof value !== 'number' && !(value instanceof ExactNumber)) return;
         if (numCfg.keyFilter && (parentKey === null || !String(parentKey).toLowerCase().includes(numCfg.keyFilter.toLowerCase()))) return;
-        const cmp = numCfg.useRound ? Number(value.toFixed(numCfg.decimals)) : value;
-        const t   = numCfg.target;
-        const hit = numCfg.operator === 'eq' ? cmp === t
-                  : numCfg.operator === 'ne' ? cmp !== t
-                  : numCfg.operator === 'gt' ? cmp > t
-                  : numCfg.operator === 'lt' ? cmp < t
-                  : cmp === t;
+        const c = compareNumbers(numCfg.useRound ? roundTo(value, numCfg.decimals) : value, numCfg.target);
+        const hit = numCfg.operator === 'ne' ? c !== 0
+                  : numCfg.operator === 'gt' ? c > 0
+                  : numCfg.operator === 'lt' ? c < 0
+                  : c === 0;
         if (!hit) return;
         const focusPath = parentIsArray && pathSegments.length > 0 ? pathSegments.slice(0, -1) : pathSegments.slice();
         out.push({ kind: 'number', pathSegments: pathSegments.slice(), focusPath, matchText: String(value) });
@@ -988,11 +981,9 @@
         let numCfg = null;
         if (numRaw) {
           if (!/^[+-]?\d+(?:\.\d+)?$/.test(numRaw)) { resetAdvancedSearch('Number must be a valid number, e.g. 1234.35'); return; }
-          const n = Number(numRaw);
-          if (!Number.isFinite(n)) { resetAdvancedSearch('Number must be finite.'); return; }
           const useRound = !!advancedSearchNumRound?.checked;
           const decimals = useRound ? (numRaw.split('.')[1] || '').length : 0;
-          const target   = useRound ? Number(n.toFixed(decimals)) : n;
+          const target   = toNumber(numRaw);
           const operator = advancedSearchNumOp?.value || 'eq';
           const keyFilter = String(advancedSearchNumKey?.value ?? '').trim();
           numCfg = { raw: numRaw, decimals, target, useRound, operator, keyFilter };
@@ -1000,7 +991,7 @@
 
         let parsed;
         try {
-          parsed = JSON.parse(getSlotData(activeSlot));
+          parsed = parseJson(getSlotData(activeSlot));
         } catch (e) {
           resetAdvancedSearch('Search unavailable until JSON is valid.');
           selectedPath.textContent = 'Invalid JSON. Fix it, then run search again.';
@@ -1061,7 +1052,6 @@
           input.value = formatJson(input.value, n);
           status.textContent = 'Done';
           clearParseError();
-          refreshLineNums();
           refreshColumn('input');
         } catch (err) {
           console.error(err);
@@ -1101,7 +1091,6 @@
         ev.preventDefault();
         input.value = text;
         clearParseError();
-        refreshLineNums();
         refreshColumn('input');
         status.textContent = 'Pasted into editor';
       });
@@ -1115,7 +1104,6 @@
         reader.onload = () => {
           input.value = reader.result ?? '';
           clearParseError();
-          refreshLineNums();
           refreshColumn('input');
           status.textContent = `Loaded ${f.name}`;
         };
@@ -1241,9 +1229,7 @@
             resolveSource(sourceOptionsElA, sourceExtraElA, 'a'),
             resolveSource(sourceOptionsElB, sourceExtraElB, 'b')
           ]);
-          sessionStorage.setItem('pavironica_cmp_a', jsonA);
-          sessionStorage.setItem('pavironica_cmp_b', jsonB);
-          window.open('../PavironicaHTML/jsonComparator.html', '_blank');
+          openWithData('../PavironicaHTML/jsonComparator.html', { a: jsonA, b: jsonB });
           closeComparatorModal();
         } catch (err) {
           modalErrorEl.textContent = err?.message ?? String(err);
@@ -1252,18 +1238,13 @@
         }
       });
 
-      // ---- Incoming data from JSON Tracker / other tools ----
-      try {
-        const keys = ['pavironica_viewer_input','pavironica_viewer_m1','pavironica_viewer_m2','pavironica_viewer_m3'];
-        const vals = keys.map(k => { const v = sessionStorage.getItem(k); sessionStorage.removeItem(k); return v; });
-        if (vals.some(v => v !== null)) {
-          if (vals[0] !== null) input.value = vals[0];
-          if (vals[1] !== null) mem[0].value = vals[1];
-          if (vals[2] !== null) mem[1].value = vals[2];
-          if (vals[3] !== null) mem[2].value = vals[3];
-          persistSlots();
-        }
-      } catch (_) {}
+      // ---- Incoming data from JSON Tracker: { input, slots: [M1, M2, M3] } ----
+      const incoming = takeData();
+      if (incoming) {
+        input.value = incoming.input ?? '';
+        mem.forEach((m, i) => { m.value = incoming.slots?.[i] ?? null; m.label = ''; });
+        persistSlots();
+      }
 
       // ---- Tree font size controls ----
       const FONT_MIN = 8, FONT_MAX = 24, FONT_STEP = 1;
@@ -1293,7 +1274,7 @@
       function collectValuesByKey(value, targetKey, out = []) {
         if (Array.isArray(value)) {
           value.forEach(item => collectValuesByKey(item, targetKey, out));
-        } else if (value && typeof value === 'object') {
+        } else if (isContainer(value)) {
           Object.keys(value).forEach(k => {
             if (k === targetKey) out.push(value[k]);
             collectValuesByKey(value[k], targetKey, out);
@@ -1308,7 +1289,7 @@
         const wrap  = keyExtractorParens.checked;
         const items = values.map((v) => {
           if (v === null) return 'null'; // never quoted, so it can act as SQL NULL
-          const text = typeof v === 'object' ? JSON.stringify(v) : String(v);
+          const text = isContainer(v) ? stringifyJson(v) : String(v);
           if (!quote) return text;
           // SQL-style escaping: double any embedded quote character
           return quote + text.split(quote).join(quote + quote) + quote;
@@ -1338,7 +1319,7 @@
         if (!targetKey) { showExtractorMessage('Enter a key name.'); return; }
         let parsed;
         try {
-          parsed = JSON.parse(getSlotData(activeSlot));
+          parsed = parseJson(getSlotData(activeSlot));
         } catch (e) {
           showExtractorMessage('Invalid JSON. Fix it first.');
           return;

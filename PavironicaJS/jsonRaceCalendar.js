@@ -1,4 +1,4 @@
-import { parseCsv, rowsToObjects } from "./sqlInsertGenerator.js";
+import { parseCsv, rowsToObjects } from "./csvParser.js";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const EXCEL_EPOCH_MS = Date.UTC(1899, 11, 30);
@@ -75,28 +75,38 @@ function isoFromDate(date) {
   return `${year}-${month}-${day}`;
 }
 
+// ISO text for a calendar day, or "" if that day doesn't exist (31/02).
+function isoFromParts(year, month, day) {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return "";
+  return isoFromDate(date);
+}
+
+// Accepts YYYY-MM-DD, DD/MM/YYYY (day first; "/", "-" or "." as separator, a time may follow),
+// Excel serial numbers and dates with the month name.
 function formatDateValue(value) {
   const str = cleanText(value);
   if (!str) return "";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+
+  const yearFirst = str.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/);
+  if (yearFirst) return isoFromParts(Number(yearFirst[1]), Number(yearFirst[2]), Number(yearFirst[3]));
+
+  const dayFirst = str.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?:[T\s].*)?$/);
+  if (dayFirst) {
+    const rawYear = Number(dayFirst[3]);
+    const year = rawYear < 100 ? (rawYear >= 70 ? rawYear + 1900 : rawYear + 2000) : rawYear;
+    return isoFromParts(year, Number(dayFirst[2]), Number(dayFirst[1]));
+  }
 
   const excelDate = excelSerialToDate(str);
   if (excelDate) return isoFromDate(excelDate);
 
-  const slashMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (slashMatch) {
-    const day = Number(slashMatch[1]);
-    const month = Number(slashMatch[2]);
-    const rawYear = Number(slashMatch[3]);
-    const year = rawYear < 100 ? (rawYear >= 70 ? rawYear + 1900 : rawYear + 2000) : rawYear;
-    const date = new Date(Date.UTC(year, month - 1, day));
-    if (!Number.isNaN(date.getTime())) return isoFromDate(date);
-  }
-
+  // Other numeric layouts would be guessed as month-first: only trust text with a month name.
+  // Date() reads it as local time, so take the local day (the UTC one may be the day before).
+  if (!/[a-z]{3}/i.test(str)) return "";
   const parsed = new Date(str);
-  if (!Number.isNaN(parsed.getTime())) return isoFromDate(parsed);
-
-  return "";
+  if (Number.isNaN(parsed.getTime())) return "";
+  return isoFromParts(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate());
 }
 
 function formatTimeValue(value) {
@@ -114,9 +124,14 @@ function formatTimeValue(value) {
     const mm = Math.min(Math.max(parseInt(parts[1], 10) || 0, 0), 59);
     return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
   }
+  const amPm = str.match(/^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*([ap])\.?m\.?$/i);
+  if (amPm) {
+    const hh = (Number(amPm[1]) % 12) + (amPm[3].toLowerCase() === "p" ? 12 : 0);
+    return `${String(hh).padStart(2, "0")}:${amPm[2] || "00"}`;
+  }
   const num = Number(str.replace(",", "."));
   if (!Number.isFinite(num)) return "";
-  if (num >= 1 && num <= 24 && Number.isInteger(num)) {
+  if (num >= 1 && num < 24 && Number.isInteger(num)) {
     return `${String(num).padStart(2, "0")}:00`;
   }
   const rawFraction = num - Math.trunc(num);

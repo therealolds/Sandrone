@@ -231,10 +231,9 @@ export async function computePanorama(files, direction = 'horizontal', overlapFr
     }
 
     ctx.drawImage(tmp, ox, oy);
-
-    if (bmp.close) bmp.close();
   }
-  if (bitmaps[0].close) bitmaps[0].close();
+  // Only now: a closed bitmap reports size 0, and each step needs the size of the previous image.
+  for (const bmp of bitmaps) if (bmp.close) bmp.close();
 
   report('Done.');
   return { canvas: out, scores, offsets: offsets.map(o => ({ x: o.x - minX, y: o.y - minY })) };

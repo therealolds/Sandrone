@@ -5,6 +5,7 @@
 // All processing happens client-side using Canvas. Nothing is uploaded.
 
 const CM_PER_INCH = 2.54;
+const MAX_SHEETS = 1000; // more than this is a typo in the size, and would freeze the page
 
 // Given a total length in cm and the printable length of a single A4 sheet (already
 // reduced by the margins), return the tiles needed to cover it. Adjacent tiles share
@@ -13,9 +14,9 @@ export function computeTiles(totalCm, printableCm, overlapCm) {
   const tiles = [];
   const step = printableCm - overlapCm;
   if (step <= 0) throw new Error('Overlap is too large for the sheet size.');
+  if (totalCm / step > MAX_SHEETS) throw new Error(`That would take more than ${MAX_SHEETS} sheets: check the size in cm.`);
   let start = 0;
-  // Guard against pathological inputs producing thousands of tiles.
-  while (start < totalCm - 1e-6 && tiles.length < 500) {
+  while (start < totalCm - 1e-6) {
     const size = Math.min(printableCm, totalCm - start);
     tiles.push({ start, size });
     if (start + size >= totalCm - 1e-6) break;
@@ -24,35 +25,47 @@ export function computeTiles(totalCm, printableCm, overlapCm) {
   return tiles;
 }
 
-// Draw the source image onto a canvas of the exact target pixel size, applying the
-// chosen fit mode. Returns the canvas.
-function renderFullCanvas(img, fullWpx, fullHpx, fitMode) {
-  const canvas = document.createElement('canvas');
-  canvas.width = fullWpx;
-  canvas.height = fullHpx;
-  const ctx = canvas.getContext('2d');
-
+// Where the image goes on the full poster (all in px) for the chosen fit mode:
+// the source area to use and the area of the poster it covers.
+function placeImage(img, fullW, fullH, fitMode) {
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
-  const targetRatio = fullWpx / fullHpx;
+  const targetRatio = fullW / fullH;
   const imgRatio = iw / ih;
+  const place = { sx: 0, sy: 0, sw: iw, sh: ih, x: 0, y: 0, w: fullW, h: fullH }; // stretch
 
-  if (fitMode === 'stretch') {
-    ctx.drawImage(img, 0, 0, fullWpx, fullHpx);
-  } else if (fitMode === 'contain') {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, fullWpx, fullHpx);
-    let dw, dh;
-    if (imgRatio > targetRatio) { dw = fullWpx; dh = dw / imgRatio; }
-    else { dh = fullHpx; dw = dh * imgRatio; }
-    ctx.drawImage(img, (fullWpx - dw) / 2, (fullHpx - dh) / 2, dw, dh);
-  } else { // cover: fill the whole area, cropping the overflow
-    let sw, sh, sx, sy;
-    if (imgRatio > targetRatio) { sh = ih; sw = sh * targetRatio; sy = 0; sx = (iw - sw) / 2; }
-    else { sw = iw; sh = sw / targetRatio; sx = 0; sy = (ih - sh) / 2; }
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, fullWpx, fullHpx);
+  if (fitMode === 'contain') {
+    if (imgRatio > targetRatio) place.h = fullW / imgRatio; else place.w = fullH * imgRatio;
+    place.x = (fullW - place.w) / 2;
+    place.y = (fullH - place.h) / 2;
+  } else if (fitMode !== 'stretch') { // cover: fill the whole area, cropping the overflow
+    if (imgRatio > targetRatio) place.sw = ih * targetRatio; else place.sh = iw / targetRatio;
+    place.sx = (iw - place.sw) / 2;
+    place.sy = (ih - place.sh) / 2;
   }
-  return canvas;
+  return place;
+}
+
+// One sheet as a JPEG data URL: the w × h px area of the poster that starts at x, y.
+function drawSheet(img, place, x, y, w, h) {
+  let dataUrl = '';
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    // White paper: JPEG has no transparency, transparent areas would turn black.
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    // Draw the whole poster shifted, so that only this sheet falls on the canvas: a canvas for
+    // the full poster could be bigger than the browser allows.
+    ctx.drawImage(img, place.sx, place.sy, place.sw, place.sh, place.x - x, place.y - y, place.w, place.h);
+    dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+  } catch (e) { console.error(e); }
+  if (!dataUrl.startsWith('data:image')) { // too big a canvas either throws or gives "data:,"
+    throw new Error('One sheet is too large for this browser: use a lower quality (DPI) or a smaller paper.');
+  }
+  return dataUrl;
 }
 
 // Slice an image into A4-sized tiles.
@@ -76,6 +89,8 @@ export function buildTiles(img, {
   if (!(widthCm > 0) || !(heightCm > 0)) throw new Error('Enter a valid width and height in cm.');
   if (!(paperWCm > 0) || !(paperHCm > 0)) throw new Error('Enter a valid paper size in cm.');
 
+  if (!(marginCm >= 0) || !(overlapCm >= 0)) throw new Error('Enter a valid margin and overlap in cm (0 or more).');
+
   const printableW = paperWCm - 2 * marginCm;
   const printableH = paperHCm - 2 * marginCm;
   if (printableW <= overlapCm || printableH <= overlapCm) {
@@ -86,10 +101,12 @@ export function buildTiles(img, {
   const fullWpx = Math.max(1, Math.round(widthCm * pxPerCm));
   const fullHpx = Math.max(1, Math.round(heightCm * pxPerCm));
 
-  const fullCanvas = renderFullCanvas(img, fullWpx, fullHpx, fitMode);
+  const place = placeImage(img, fullWpx, fullHpx, fitMode);
 
   const colTiles = computeTiles(widthCm, printableW, overlapCm);
   const rowTiles = computeTiles(heightCm, printableH, overlapCm);
+  const sheets = colTiles.length * rowTiles.length;
+  if (sheets > MAX_SHEETS) throw new Error(`That would take ${sheets.toLocaleString()} sheets (the limit is ${MAX_SHEETS}): check the size in cm.`);
 
   const tiles = [];
   rowTiles.forEach((rt, r) => {
@@ -99,11 +116,7 @@ export function buildTiles(img, {
       const swPx = Math.max(1, Math.round(ct.size * pxPerCm));
       const shPx = Math.max(1, Math.round(rt.size * pxPerCm));
 
-      const tileCanvas = document.createElement('canvas');
-      tileCanvas.width = swPx;
-      tileCanvas.height = shPx;
-      const tctx = tileCanvas.getContext('2d');
-      tctx.drawImage(fullCanvas, sxPx, syPx, swPx, shPx, 0, 0, swPx, shPx);
+      const dataUrl = drawSheet(img, place, sxPx, syPx, swPx, shPx);
 
       tiles.push({
         row: r,
@@ -111,7 +124,7 @@ export function buildTiles(img, {
         label: `R${r + 1}C${c + 1}`,
         widthCm: ct.size,
         heightCm: rt.size,
-        dataUrl: tileCanvas.toDataURL('image/jpeg', 0.92),
+        dataUrl,
       });
     });
   });
@@ -119,7 +132,7 @@ export function buildTiles(img, {
   return {
     cols: colTiles.length,
     rows: rowTiles.length,
-    sheets: colTiles.length * rowTiles.length,
+    sheets,
     widthCm,
     heightCm,
     paperWCm,

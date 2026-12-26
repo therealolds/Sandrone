@@ -3,17 +3,17 @@
 // - renderTree: render interactive collapsible JSON tree
 //   (Alt+click on a node toggle expands/collapses its whole subtree)
 
+import { formatJsonText, isContainer, ExactNumber } from './jsonText.js';
+
 export function formatJson(text, indent = 2) {
   const t = (text ?? '').trim();
   if (!t) return '';
-  let obj;
+  const n = Number.isFinite(indent) ? Math.max(0, Math.floor(indent)) : 2;
   try {
-    obj = JSON.parse(t);
+    return formatJsonText(t, n);
   } catch (e) {
     throw new Error('Invalid JSON: ' + (e && e.message ? e.message : String(e)));
   }
-  const n = Number.isFinite(indent) ? Math.max(0, Math.floor(indent)) : 2;
-  return JSON.stringify(obj, null, n);
 }
 
 function textFor(value) {
@@ -30,14 +30,22 @@ function formatPath(segments) {
   return `root>${safe.map((s) => String(s)).join('>')}>`;
 }
 
-function appendComma(node) {
-  if (!node) return;
-  const lines = node.querySelectorAll('.line');
-  const target = lines[lines.length - 1] || node;
+function commaSpan() {
   const punct = document.createElement('span');
   punct.className = 'punct';
   punct.textContent = ',';
-  target.appendChild(punct);
+  return punct;
+}
+
+// The comma goes after the value: for objects / arrays that's the summary while collapsed and
+// the closing bracket (built on first expansion) while expanded.
+function appendComma(node) {
+  if (node._ensureChildren) {
+    node._comma = true;
+    node._summary.append(',');
+  } else {
+    node.querySelector('.line').appendChild(commaSpan());
+  }
 }
 
 function setCollapsed(node, collapsed) {
@@ -68,7 +76,7 @@ function createScalar(value, key, pathSegments) {
   }
   const v = document.createElement('span');
   const t = typeof value;
-  v.className = t === 'string' ? 'string' : t === 'number' ? 'number' : t === 'boolean' ? 'boolean' : value === null ? 'null' : '';
+  v.className = t === 'string' ? 'string' : t === 'number' || value instanceof ExactNumber ? 'number' : t === 'boolean' ? 'boolean' : value === null ? 'null' : '';
   v.textContent = textFor(value);
   line.appendChild(v);
   return line;
@@ -79,7 +87,7 @@ function createNode(value, key, pathSegments = []) {
   node.className = 'node';
 
   const isArray = Array.isArray(value);
-  const isObj = value && typeof value === 'object' && !isArray;
+  const isObj = isContainer(value) && !isArray;
 
   if (!isArray && !isObj) {
     node.appendChild(createScalar(value, key, pathSegments));
@@ -174,6 +182,7 @@ function createNode(value, key, pathSegments = []) {
     bracketClose.className = 'punct';
     bracketClose.textContent = close;
     closing.appendChild(bracketClose);
+    if (node._comma) closing.appendChild(commaSpan());
     frag.appendChild(closing);
     children.appendChild(frag);
   };

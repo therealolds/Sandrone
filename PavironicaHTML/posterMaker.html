@@ -45,19 +45,21 @@
       /* ------- Print-only layout: the actual 1:1 sheets (size is set dynamically) ------- */
       #printArea { display: none; }
       @media print {
-        body * { visibility: hidden; }
-        #printArea, #printArea * { visibility: visible; }
-        #printArea { display: block; position: absolute; top: 0; left: 0; }
-        body { padding: 0; margin: 0; }
+        /* display:none, not visibility:hidden: hidden content would still take up (blank) sheets */
+        body > :not(#printArea) { display: none !important; }
+        #printArea { display: block; }
+        html, body { padding: 0; margin: 0; background: #fff; }
       }
       .page { position: relative; page-break-after: always; overflow: hidden; }
       .page:last-child { page-break-after: auto; }
       .tile-img { position: absolute; display: block; }
-      .mark { position: absolute; width: 14px; height: 14px; pointer-events: none; }
-      .mark.tl { border-left: 1px solid #000; border-top: 1px solid #000; }
-      .mark.tr { border-right: 1px solid #000; border-top: 1px solid #000; }
-      .mark.bl { border-left: 1px solid #000; border-bottom: 1px solid #000; }
-      .mark.br { border-right: 1px solid #000; border-bottom: 1px solid #000; }
+      /* Crop marks: boxes in the margin that touch the image corner. The two sides that meet there
+         are drawn, so they extend the image edges: cutting along them cuts exactly at the image. */
+      .mark { position: absolute; box-sizing: border-box; pointer-events: none; }
+      .mark.tl { border-right: 1px solid #000; border-bottom: 1px solid #000; }
+      .mark.tr { border-left: 1px solid #000; border-bottom: 1px solid #000; }
+      .mark.bl { border-right: 1px solid #000; border-top: 1px solid #000; }
+      .mark.br { border-left: 1px solid #000; border-top: 1px solid #000; }
       .tag { position: absolute; font-size: 8pt; font-family: sans-serif; color: #000; }
     </style>
     <!-- Updated on each generate so the printed @page matches the chosen paper size. -->
@@ -282,10 +284,16 @@
       }
 
       // --- generate ---
-      document.getElementById('generateBtn').addEventListener('click', () => {
+      const generateBtn = document.getElementById('generateBtn');
+      generateBtn.addEventListener('click', async () => {
         if (!uploadedImg) { alert('Load an image first.'); return; }
 
         const [paperWCm, paperHCm] = currentPaper();
+
+        const btnLabel = generateBtn.textContent;
+        generateBtn.disabled = true;
+        generateBtn.textContent = 'Generating…';
+        await new Promise((r) => setTimeout(r, 30)); // big posters take seconds: show the label first
 
         let result;
         try {
@@ -302,6 +310,9 @@
         } catch (err) {
           alert(err.message || String(err));
           return;
+        } finally {
+          generateBtn.disabled = false;
+          generateBtn.textContent = btnLabel;
         }
 
         const marginCm = result.marginCm;
@@ -351,17 +362,19 @@
           page.appendChild(img);
 
           const mm = marginCm;
+          const markCm = Math.min(0.5, mm);
           const marksDef = [
-            ['tl', mm - 0.5, mm - 0.5],
-            ['tr', mm + tile.widthCm - 0.3, mm - 0.5],
-            ['bl', mm - 0.5, mm + tile.heightCm - 0.3],
-            ['br', mm + tile.widthCm - 0.3, mm + tile.heightCm - 0.3],
+            ['tl', mm - markCm, mm - markCm],
+            ['tr', mm + tile.widthCm, mm - markCm],
+            ['bl', mm - markCm, mm + tile.heightCm],
+            ['br', mm + tile.widthCm, mm + tile.heightCm],
           ];
           marksDef.forEach(([cls, l, t]) => {
             const m = document.createElement('div');
             m.className = 'mark ' + cls;
             m.style.left = l + 'cm';
             m.style.top = t + 'cm';
+            m.style.width = m.style.height = markCm + 'cm';
             page.appendChild(m);
           });
 

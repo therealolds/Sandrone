@@ -318,7 +318,8 @@
     </div>
 
     <script type="module">
-      import { formatXml, renderXmlTree, collapseAll, renderXmlTable, toggleTablePath } from "../PavironicaJS/xmlViewer.js";
+      import { parseXmlText, formatXml, renderXmlTree, collapseAll, renderXmlTable, toggleTablePath, collectText } from "../PavironicaJS/xmlViewer.js";
+      import { createLineGutter, countLines } from "../PavironicaJS/lineGutter.js";
 
       const file              = document.getElementById('file');
       const input             = document.getElementById('input');
@@ -355,42 +356,21 @@
       const btnOpenTable      = document.getElementById('btn-open-table');
       const btnCloseTable     = document.getElementById('btn-close-table');
 
-      // ---- XML parsing ----
-      function parseXmlSafe(text) {
-        const t = (text ?? '').trim();
-        if (!t) return { ok: false, message: 'Empty document.' };
-        const doc = new DOMParser().parseFromString(t, 'application/xml');
-        const err = doc.querySelector('parsererror');
-        if (err) return { ok: false, message: (err.textContent || 'Invalid XML').replace(/\s+/g, ' ').trim() };
-        return { ok: true, root: doc.documentElement };
-      }
-
       // ---- Line-number gutter + error banner ----
       const lineNums       = document.getElementById('line-nums');
       const xmlErrorBanner = document.getElementById('xml-error-banner');
       let currentErrorLine = -1;
 
-      function buildLineNums(count, errLine) {
-        const parts = [];
-        for (let i = 1; i <= count; i++) {
-          const cls = i === errLine ? 'ln ln-err' : (i % 2 === 0 ? 'ln ln-even' : 'ln');
-          parts.push(`<span class="${cls}">${i}</span>`);
-        }
-        lineNums.innerHTML = parts.join('');
-      }
-
-      function updateEditorMeta() {
-        const text = input.value;
-        const lines = text ? text.split('\n').length : 0;
-        const err = currentErrorLine > 0 ? ' · ⚠ invalid' : '';
-        editorMeta.textContent = text.trim() ? `${lines} lines${err}` : '';
-        editorStripLabel.textContent = text.trim() ? `Editor ▶ · ${lines} lines${err}` : 'Editor ▶';
-      }
+      const updateGutter = createLineGutter(lineNums);
 
       function refreshLineNums() {
-        buildLineNums(input.value.split('\n').length, currentErrorLine);
+        const text = input.value;
+        const lines = countLines(text);
+        updateGutter(lines, currentErrorLine);
         lineNums.scrollTop = input.scrollTop;
-        updateEditorMeta();
+        const label = /\S/.test(text) ? `${lines} lines${currentErrorLine > 0 ? ' · ⚠ invalid' : ''}` : '';
+        editorMeta.textContent = label;
+        editorStripLabel.textContent = label ? `Editor ▶ · ${label}` : 'Editor ▶';
       }
 
       function escHtml(s) {
@@ -423,9 +403,7 @@
       function showParseError(xmlText, message) {
         const { line, col } = extractXmlErrorLocation(message);
         currentErrorLine = line;
-        buildLineNums(xmlText.split('\n').length, currentErrorLine);
-        lineNums.scrollTop = input.scrollTop;
-        updateEditorMeta();
+        refreshLineNums();
         const locLabel = line > 0 ? `Line ${line}${col > 0 ? `, col ${col}` : ''}` : '';
         xmlErrorBanner.innerHTML =
           `<span>⚠ ${locLabel ? `<strong>${locLabel}</strong> — ` : ''}${escHtml(message)}</span>` +
@@ -443,13 +421,12 @@
         refreshLineNums();
       }
 
-      input.addEventListener('input',  () => { clearParseError(); refreshLineNums(); scheduleRender(); });
+      input.addEventListener('input',  () => { clearParseError(); scheduleRender(); });
       input.addEventListener('scroll', () => { lineNums.scrollTop = input.scrollTop; });
 
       function loadTextIntoEditor(text, message) {
         input.value = text;
         clearParseError();
-        refreshLineNums();
         refreshColumn('input');
         if (viewMode === 'table') renderTableNow();
         if (message) status.textContent = message;
@@ -637,7 +614,7 @@
           state.treeEl.appendChild(buildEmptyHint());
           return;
         }
-        const res = parseXmlSafe(dataText);
+        const res = parseXmlText(dataText);
         if (!res.ok) {
           state.treeEl.textContent = res.message;
           if (slot === 'input') showParseError(dataText, res.message);
@@ -717,7 +694,7 @@
           tableView.appendChild(buildEmptyHint());
           return;
         }
-        const res = parseXmlSafe(text);
+        const res = parseXmlText(text);
         if (!res.ok) {
           tableView.textContent = res.message;
           showParseError(text, res.message);
@@ -772,6 +749,7 @@
         searchResults = [];
         currentSearchIndex = -1;
         lastSearchDescription = '';
+        lastSearchHits = [];
         setSearchInfo(message);
         refreshSearchNav();
         numStatsPanel.classList.add('hidden');
@@ -790,8 +768,8 @@
             return source.includes(fixedNeedle);
           };
         }
-        const regexSource = escapeRegex(needle).replace(/%/g, '.');
-        const regex = new RegExp(regexSource, caseSensitive ? '' : 'i');
+        const regexSource = escapeRegex(needle).replace(/%/g, '.*'); // like SQL's %: any text, even none
+        const regex = new RegExp(regexSource, caseSensitive ? 's' : 'si');
         return (haystack) => regex.test(String(haystack ?? ''));
       }
 
@@ -827,15 +805,6 @@
       function truncateText(text, maxLen = 120) {
         const raw = String(text ?? '').replace(/\s+/g, ' ').trim();
         return raw.length > maxLen ? `${raw.slice(0, maxLen - 1)}…` : raw;
-      }
-
-      // Direct text content of an element (not including descendants)
-      function directText(elem) {
-        return Array.from(elem.childNodes)
-          .filter((n) => n.nodeType === Node.TEXT_NODE)
-          .map((n) => n.nodeValue || '')
-          .join('')
-          .trim();
       }
 
       // Walk elements building the same paths the tree renderer produces
@@ -903,7 +872,7 @@
               hits.push({ kind: 'attribute', path: `${path}/@${a.name}`, matchText: `@${a.name}="${a.value}"` });
             }
           }
-          const t = directText(el);
+          const t = collectText(el);
           if (t && matcher(t)) hits.push({ kind: 'text', path, matchText: t });
         });
       }
@@ -911,7 +880,7 @@
       function collectKeyValueMatches(rootElem, basePath, keyMatcher, valMatcher, attrOnly, hits) {
         forEachElement(rootElem, basePath, (el, path) => {
           if (!attrOnly && keyMatcher(el.tagName)) {
-            const t = directText(el);
+            const t = collectText(el);
             if (t && valMatcher(t)) hits.push({ kind: 'tag-value', path, matchText: `<${el.tagName}> ${t}` });
           }
           for (const a of el.attributes) {
@@ -938,7 +907,7 @@
         };
         forEachElement(rootElem, basePath, (el, path) => {
           if (!attrOnly) {
-            const t = directText(el);
+            const t = collectText(el);
             if (t && NUM_RE.test(t) && nameOk(el.tagName) && test(Number(t))) {
               hits.push({ kind: 'number', path, matchText: t });
             }
@@ -1044,7 +1013,7 @@
           numCfg = { raw: numRaw, decimals, target, useRound, operator, keyFilter };
         }
 
-        const res = parseXmlSafe(getSlotData(activeSlot));
+        const res = parseXmlText(getSlotData(activeSlot));
         if (!res.ok) {
           resetSearch('Search unavailable until XML is valid.');
           selectedPath.textContent = 'Invalid XML. Fix it, then run search again.';
@@ -1128,7 +1097,7 @@
         const out = [];
         forEachElement(rootElem, rootElem.tagName, (el) => {
           if (!attrOnly && el.tagName === clean) {
-            const t = directText(el);
+            const t = collectText(el);
             if (t) out.push(t);
           }
           for (const a of el.attributes) {
@@ -1170,7 +1139,7 @@
       function runKeyExtractor() {
         const targetName = String(keyExtractorKey?.value ?? '').trim();
         if (!targetName) { showExtractorMessage('Enter a tag or @attribute name.'); return; }
-        const res = parseXmlSafe(getSlotData(activeSlot));
+        const res = parseXmlText(getSlotData(activeSlot));
         if (!res.ok) { showExtractorMessage('Invalid XML. Fix it first.'); return; }
         const { segments } = parseLimitPath(String(keyExtractorPath?.value ?? '').trim());
         const resolved = resolveXmlPath(res.root, segments);
@@ -1245,7 +1214,6 @@
           input.value = formatXml(input.value, n);
           status.textContent = 'Done';
           clearParseError();
-          refreshLineNums();
           refreshColumn('input');
           if (viewMode === 'table') renderTableNow();
         } catch (err) {

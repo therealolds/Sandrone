@@ -393,15 +393,15 @@
       <table class="opts">
         <thead><tr><th>Mode</th><th>Behavior</th></tr></thead>
         <tbody>
-          <tr><td><strong>full</strong></td><td>Structural diff; object keys and array elements are both sorted before comparison. Two arrays with the same items in different order are considered equal.</td></tr>
-          <tr><td><strong>ordered</strong></td><td>Structural diff; object keys are sorted, but array order is preserved. Use this when sequence matters.</td></tr>
+          <tr><td><strong>full</strong></td><td>Structural diff that ignores key order and array order. Array items are paired up whatever their position: identical ones first, then those with the same id (<code>id</code>, <code>userId</code>, <code>code</code>…), or else the most similar ones — so one extra item is reported as one difference. In the paths, <code>[2→5]</code> means item 2 in the first document and item 5 in the second.</td></tr>
+          <tr><td><strong>ordered</strong></td><td>Structural diff that ignores key order but compares arrays position by position. Use this when sequence matters.</td></tr>
           <tr><td><strong>exact</strong></td><td>Are the two files identical, byte for byte? No parsing — whitespace, key order and line endings matter. If they differ, it shows the line and column of the first difference (with hints for different line endings or a UTF-8 BOM), the SHA-256 fingerprints, and a raw line-by-line diff: <code style="color:#86efac;">+</code> for lines only in the second document and <code style="color:#fca5a5;">−</code> for lines only in the first.</td></tr>
         </tbody>
       </table>
       <p>Paste the JSON or choose / drop the files: a chosen file is shown as a name, size and short preview instead of being loaded into the text box, and the comparison runs in the background (with progress and <code>Cancel</code>). The first 2000 differences are listed, with the total count. <code>Format</code> pretty-prints the pasted inputs.</p>
       <p><strong>Batch</strong> — select <code>Compare: batch (many files)</code> to keep only the distinct files among many, exactly as in the <a href="#csv-comparator">CSV Comparator</a>. "Same" follows the mode: <em>full</em> ignores key and array order, <em>ordered</em> ignores key order only, <em>exact</em> means identical bytes. Files that aren't valid JSON are flagged and compared byte for byte.</p>
 
-      <div class="tip"><strong>Tip:</strong> The <code>→ JSON Comparator</code> button in the JSON Viewer and the <code>Send to Comparator</code> button in the JSON Tracker both populate this page automatically via a browser session handoff — no copy-pasting required.</div>
+      <div class="tip"><strong>Tip:</strong> The <code>→ JSON Comparator</code> button in the JSON Viewer and the <code>Send to Comparator</code> button in the JSON Tracker both populate this page automatically — no copy-pasting required.</div>
     </section>
 
     <hr class="section-divider" />
@@ -544,10 +544,11 @@
       </ol>
       <p class="muted" style="font-size:13px;">Layout rules: <code># / ## / ###</code> become section titles (an
         <code>#</code> starts a new page and appears in the table of contents); <code>- / * / 1.</code> become
-        bullets; three or more <code>-</code>/<code>*</code>/<code>_</code> force a page break; a blank line starts a
+        list lines (numbers are kept as written); three or more <code>-</code>/<code>*</code>/<code>_</code> force a page break; a blank line starts a
         new paragraph/stanza, and every other line is kept exactly as written (only wrapped if too wide) so manual
-        line breaks in lyrics, poems and lists are preserved. Bold/italic/code markup is stripped, not styled. Text
-        uses the standard PDF fonts (no embedding): accented Latin characters and common "smart" punctuation work;
+        line breaks in lyrics, poems and lists are preserved. Bold/italic/code markup is stripped, not styled. Links are printed as
+        <code>text (address)</code>, pictures only as their description. A heading is never left alone at the bottom of a page. Text
+        uses the standard PDF fonts (no embedding): accented Latin characters, € and common "smart" punctuation work;
         emoji/CJK/Cyrillic print as "?".</p>
 
       <h3>From an existing PDF</h3>
@@ -560,8 +561,7 @@
       <p class="muted" style="font-size:13px;">This mode keeps your pages exactly as they are — text and
         <strong>images</strong> alike — so it's the way to make a booklet with pictures or full styling: export your
         document to PDF first, then impose it here. The PDF is read entirely in your browser (nothing is uploaded).
-        Pages that carry a <code>/Rotate</code> flag may not re-orient correctly; flatten/"print to PDF" them first if
-        so.</p>
+        Password-protected or restricted PDFs can't be read: save an unprotected copy ("print to PDF") first.</p>
 
       <h3>Printing</h3>
       <p>Print the A4 file <strong>double-sided, flip on the short edge</strong>, at actual size (100%, no "fit to

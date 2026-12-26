@@ -197,6 +197,8 @@
 
     <script type="module">
       import { renderTree, collapseAll } from '../PavironicaJS/jsonViewer.js';
+      import { parseJson } from '../PavironicaJS/jsonText.js';
+      import { openWithData } from '../PavironicaJS/handoff.js';
 
       // ---- DOM refs ----
       const dropZoneCard    = document.getElementById('drop-zone-card');
@@ -227,8 +229,21 @@
       let previewIdx      = null;
 
       // ---- HAR parsing ----
-      function tryBase64Decode(str) {
-        try { return atob(str); } catch (_) { return str; }
+      // Base64 bodies hold bytes: decode them with the response's charset (UTF-8 by default).
+      function decodeBase64(str, mimeType) {
+        let bytes;
+        try { bytes = Uint8Array.from(atob(str), (c) => c.charCodeAt(0)); } catch (_) { return str; }
+        const charset = /charset\s*=\s*"?([^\s;"]+)/i.exec(mimeType ?? '')?.[1] ?? 'utf-8';
+        try { return new TextDecoder(charset).decode(bytes); }
+        catch (_) { return new TextDecoder().decode(bytes); } // unknown charset name
+      }
+
+      // HAR times carry their own UTC offset: show them in the local time of this computer.
+      function fmtDateTime(iso) {
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso;
+        const p = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
       }
 
       function parseHar(text) {
@@ -240,18 +255,18 @@
           const content = res.content    ?? {};
 
           let body = content.text ?? '';
-          if (content.encoding === 'base64' && body) body = tryBase64Decode(body);
+          if (content.encoding === 'base64' && body) body = decodeBase64(body, content.mimeType);
 
           const mimeRaw  = (content.mimeType ?? '').split(';')[0].trim();
           const isJsonMime = /json/i.test(mimeRaw);
 
           let parsedJson = null;
           let isJson = false;
-          if (body) { try { parsedJson = JSON.parse(body); isJson = true; } catch (_) {} }
+          if (body) { try { parsedJson = parseJson(body); isJson = true; } catch (_) {} }
 
           let reqBodyText = req.postData?.text ?? null;
           let reqBodyJson = null;
-          if (reqBodyText) { try { reqBodyJson = JSON.parse(reqBodyText); } catch (_) {} }
+          if (reqBodyText) { try { reqBodyJson = parseJson(reqBodyText); } catch (_) {} }
 
           let shortUrl = req.url ?? '';
           try { const u = new URL(shortUrl); shortUrl = u.pathname + (u.search || ''); } catch (_) {}
@@ -449,7 +464,7 @@
         addMeta(fmtSize(e.size));
         if (e.time) addMeta(e.time + 'ms');
         if (e.mimeType) addMeta(e.mimeType, e.isJson ? 'type-json' : undefined);
-        if (e.startedDateTime) addMeta(e.startedDateTime.replace('T', ' ').slice(0, 19) + ' UTC');
+        if (e.startedDateTime) addMeta(fmtDateTime(e.startedDateTime));
         previewContent.appendChild(metaDiv);
 
         if (e.reqBodyText) {
@@ -518,19 +533,19 @@
         updateActionBar();
       });
 
+      function openTool(page, data) {
+        try { openWithData(`../PavironicaHTML/${page}`, data); }
+        catch (err) { alert(err?.message ?? String(err)); }
+      }
+
       btnOpenViewer.addEventListener('click', () => {
-        const idxs  = [...selectedSet].slice(0, 4);
-        const entries = idxs.map(i => allEntries[i]).filter(Boolean);
-        const keys  = ['pavironica_viewer_input','pavironica_viewer_m1','pavironica_viewer_m2','pavironica_viewer_m3'];
-        entries.forEach((e, i) => sessionStorage.setItem(keys[i], e.body || ''));
-        window.open('../PavironicaHTML/jsonViewer.html', '_blank');
+        const [input, ...slots] = [...selectedSet].slice(0, 4).map((i) => allEntries[i]?.body ?? '');
+        openTool('jsonViewer.html', { input, slots });
       });
 
       btnOpenCmp.addEventListener('click', () => {
-        const [ia, ib] = [...selectedSet];
-        sessionStorage.setItem('pavironica_cmp_a', allEntries[ia]?.body ?? '');
-        sessionStorage.setItem('pavironica_cmp_b', allEntries[ib]?.body ?? '');
-        window.open('../PavironicaHTML/jsonComparator.html', '_blank');
+        const [a, b] = [...selectedSet].map((i) => allEntries[i]?.body ?? '');
+        openTool('jsonComparator.html', { a, b });
       });
 
       // ---- Filters ----

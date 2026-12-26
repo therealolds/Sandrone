@@ -6,8 +6,8 @@
 // images, no external libraries: every PDF viewer ships these fonts already.
 //
 // Limitation: WinAnsiEncoding covers Latin-1 (accented Italian/English/French/etc.
-// letters) and a handful of "smart" typographic characters (curly quotes, en/em
-// dash, ellipsis, bullet). Anything outside that range (emoji, CJK, Cyrillic, ...)
+// letters), the euro sign and the "smart" typographic characters (curly quotes, en/em
+// dash, ellipsis, bullet...). Anything outside that range (emoji, CJK, Cyrillic, ...)
 // is rendered as "?" since there is no embedded Unicode font to fall back to.
 
 const FONT_BASE = {
@@ -15,12 +15,16 @@ const FONT_BASE = {
   F4: 'Times-Roman', F5: 'Times-Bold', F6: 'Times-Italic',
 };
 
-// Unicode code point -> WinAnsi (cp1252) byte, for the common "smart" glyphs
-// that differ from a direct Latin-1 pass-through.
+// Unicode code point -> WinAnsi (cp1252) byte, for the characters that differ from a direct
+// Latin-1 pass-through. 0 = drop the character.
 const WINANSI_MAP = {
-  0x2018: 0x91, 0x2019: 0x92, 0x201c: 0x93, 0x201d: 0x94,
-  0x2013: 0x96, 0x2014: 0x97, 0x2026: 0x85, 0x2022: 0x95,
-  0x00a0: 0x20, // nbsp -> plain space
+  0x20ac: 0x80, 0x201a: 0x82, 0x0192: 0x83, 0x201e: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87,
+  0x02c6: 0x88, 0x2030: 0x89, 0x0160: 0x8a, 0x2039: 0x8b, 0x0152: 0x8c, 0x017d: 0x8e,
+  0x2018: 0x91, 0x2019: 0x92, 0x201c: 0x93, 0x201d: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97,
+  0x02dc: 0x98, 0x2122: 0x99, 0x0161: 0x9a, 0x203a: 0x9b, 0x0153: 0x9c, 0x017e: 0x9e, 0x0178: 0x9f,
+  0x2212: 0x96, 0x2010: 0x2d, 0x2011: 0x2d,                         // minus and hyphens
+  0x0009: 0x20, 0x00a0: 0x20, 0x2002: 0x20, 0x2003: 0x20, 0x2009: 0x20, 0x202f: 0x20, // spaces
+  0x200b: 0, 0x200c: 0, 0x200d: 0, 0xfe0f: 0, 0xfeff: 0, 0x00ad: 0, // invisible characters
 };
 
 function fmt(n) {
@@ -31,10 +35,11 @@ function fmt(n) {
 /** Maps a JS string to WinAnsi bytes and escapes '(', ')', '\' for use inside a Tj literal. */
 export function escapePdfText(str) {
   let out = '';
-  for (const ch of str) {
-    let code = ch.codePointAt(0);
-    if (WINANSI_MAP[code] != null) code = WINANSI_MAP[code];
-    if (code > 255) code = 0x3f; // unsupported glyph -> '?'
+  for (const ch of str.normalize('NFC')) { // e + combining accent -> è
+    const point = ch.codePointAt(0);
+    let code = WINANSI_MAP[point];
+    if (code === 0) continue;
+    if (code === undefined) code = point < 0x80 || (point >= 0xa0 && point <= 0xff) ? point : 0x3f; // unsupported -> '?'
     if (code === 0x28 || code === 0x29 || code === 0x5c) out += '\\' + String.fromCharCode(code);
     else out += String.fromCharCode(code);
   }
@@ -108,7 +113,7 @@ export function buildPdf(pages) {
   for (let i = 1; i <= objs.length; i++) {
     out += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
   }
-  out += `trailer\n<< /Size ${objs.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefOffset}\nendxref\n%%EOF`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
 
   const bytes = new Uint8Array(out.length);
   for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 0xff;

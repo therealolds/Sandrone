@@ -18,6 +18,7 @@ function parseQuotedRecord(text, start, delimiter) {
   const fields = [];
   let field = '';
   let inQuotes = false;
+  let quoted = false; // a quote is special only at the start of a field, elsewhere it's plain text
   let k = start;
   for (; k < n; k++) {
     const ch = text[k];
@@ -30,8 +31,8 @@ function parseQuotedRecord(text, start, delimiter) {
       }
       continue;
     }
-    if (ch === '"') { inQuotes = true; continue; }
-    if (ch === delimiter) { fields.push(field); field = ''; continue; }
+    if (ch === '"' && !quoted && !field.trim()) { inQuotes = quoted = true; continue; }
+    if (ch === delimiter) { fields.push(field); field = ''; quoted = false; continue; }
     if (ch === '\n' || ch === '\r') break;
     field += ch;
   }

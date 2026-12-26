@@ -55,6 +55,15 @@ function toBlob(canvas, type, quality) {
   });
 }
 
+// Clears the canvas for the next slice. JPEG has no transparency: transparent areas would turn
+// black, so they get a white background.
+function clearCanvas(ctx, w, h, mime) {
+  ctx.clearRect(0, 0, w, h);
+  if (mime !== 'image/jpeg') return;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+}
+
 function normalizeAlign(value) {
   const horizontals = ['left', 'center', 'right'];
   const verticals = ['top', 'middle', 'bottom'];
@@ -120,7 +129,7 @@ export async function sliceImageFile(file, k, { format = 'auto', quality = 0.92,
     for (let i = 0; i < k; i++) {
       const sx = x0 + i * side;
       const sy = y0;
-      ctx.clearRect(0, 0, side, side);
+      clearCanvas(ctx, side, side, outMime);
       ctx.drawImage(src, sx, sy, side, side, 0, 0, side, side);
       const blob = await toBlob(tmp, outMime, outMime === 'image/jpeg' ? quality : undefined);
       const filename = `${nameBase}_part${i + 1}.${outExt}`;
@@ -134,7 +143,7 @@ export async function sliceImageFile(file, k, { format = 'auto', quality = 0.92,
       const left = i * sliceW;
       const sw = (i === k - 1) ? (w - left) : sliceW;
       tmp.width = sw;
-      ctx.clearRect(0, 0, sw, h);
+      clearCanvas(ctx, sw, h, outMime);
       ctx.drawImage(src, left, 0, sw, h, 0, 0, sw, h);
       const blob = await toBlob(tmp, outMime, outMime === 'image/jpeg' ? quality : undefined);
       const filename = `${nameBase}_part${i + 1}.${outExt}`;
@@ -146,6 +155,7 @@ export async function sliceImageFile(file, k, { format = 'auto', quality = 0.92,
   return results;
 }
 
+// Returns how many files were saved or shared (0 if the user dismissed the share sheet).
 export async function sliceAndDownload(file, k, options = {}) {
   const parts = await sliceImageFile(file, k, options);
 
@@ -153,8 +163,8 @@ export async function sliceAndDownload(file, k, options = {}) {
   // last one ever fires regardless of delays. The Web Share API is the correct
   // path on touch-primary devices: it opens the native share sheet so the user
   // can save all slices to Photos or Files in one step.
-  const isTouchPrimary = navigator.maxTouchPoints > 0 ||
-    window.matchMedia('(pointer: coarse)').matches;
+  // (maxTouchPoints would also match laptops with a touch screen, used with a mouse.)
+  const isTouchPrimary = window.matchMedia('(pointer: coarse)').matches;
 
   if (isTouchPrimary && typeof navigator.canShare === 'function') {
     const shareFiles = parts.map(
@@ -165,7 +175,7 @@ export async function sliceAndDownload(file, k, options = {}) {
         await navigator.share({ files: shareFiles });
         return parts.length;
       } catch (err) {
-        if (err.name === 'AbortError') return parts.length; // user dismissed the sheet
+        if (err.name === 'AbortError') return 0; // user dismissed the sheet
         // share failed for another reason — fall through to anchor downloads
       }
     }

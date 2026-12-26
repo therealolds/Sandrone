@@ -102,6 +102,7 @@
 
     <script type="module">
       import { parseCsv, rowsToObjects, generateUpdateStatements } from "../PavironicaJS/sqlUpdateGenerator.js";
+      import { assertUniqueColumns } from "../PavironicaJS/csvParser.js";
 
       const csvInput = document.getElementById('csv-input');
       const delimiterInput = document.getElementById('delimiter');
@@ -123,7 +124,7 @@
       const schemaQuoteMap = Object.create(null); // { column: bool } from schema import
 
       // Types that should NOT be quoted (numeric types)
-      const numericTypes = /^(NUMBER|NUMERIC|INT|INTEGER|SMALLINT|BIGINT|FLOAT|REAL|DOUBLE|DECIMAL|DEC|BINARY_FLOAT|BINARY_DOUBLE)/i;
+      const numericTypes = /^(NUMBER|NUMERIC|INTEGER|(TINY|SMALL|MEDIUM|BIG)?INT\d*|FLOAT\d*|REAL|DOUBLE|DECIMAL|DEC|BINARY_FLOAT|BINARY_DOUBLE)$/i;
 
       function parseSchemaDefinition(text) {
         const result = {};
@@ -290,7 +291,8 @@
           ensureColumnsState(parsed.headers);
           renderPreview(parsed.headers, parsed.rows.length);
           if (!silent) {
-            setStatus(parsed.rows.length ? `Ready · ${parsed.rows.length} row${parsed.rows.length === 1 ? '' : 's'}` : 'No data rows', !parsed.rows.length);
+            if (parsed.warnings.length) setStatus('Check the CSV: ' + parsed.warnings.join('; ') + '.', true);
+            else setStatus(parsed.rows.length ? `Ready · ${parsed.rows.length} row${parsed.rows.length === 1 ? '' : 's'}` : 'No data rows', !parsed.rows.length);
           }
         } catch (err) {
           lastParsed = null;
@@ -309,7 +311,7 @@
         reader.onload = () => {
           csvInput.value = reader.result || '';
           refreshParsing();
-          setStatus(`Loaded ${file.name}`);
+          if (!lastParsed?.warnings.length) setStatus(`Loaded ${file.name}`);
         };
         reader.onerror = () => setStatus('Failed to read file', true);
         reader.readAsText(file);
@@ -331,10 +333,12 @@
           return;
         }
         try {
+          assertUniqueColumns(lastParsed.headers);
           const records = rowsToObjects(lastParsed.headers, lastParsed.rows);
           const { quoteMap, updateMap } = buildColumnMaps(lastParsed.headers);
-          const { statements, skipped } = generateUpdateStatements(records, {
+          const { statements, skipped, convertedNumbers } = generateUpdateStatements(records, {
             tableName,
+            delimiter: lastParsed.delimiter,
             whereColumns,
             columnQuoteMap: quoteMap,
             columnUpdateMap: updateMap,
@@ -347,7 +351,11 @@
           } else {
             summary.textContent = `${statements.length} UPDATE${statements.length === 1 ? '' : 's'} ready` + (skipped.length ? ` · skipped ${skipped.length}` : '');
           }
-          setStatus('Done');
+          if (convertedNumbers) {
+            summary.textContent += ` · ${convertedNumbers} number${convertedNumbers === 1 ? '' : 's'} with a comma rewritten with a decimal point`;
+          }
+          if (lastParsed.warnings.length) setStatus('Done, but check the CSV: ' + lastParsed.warnings.join('; ') + '.', true);
+          else setStatus('Done');
         } catch (err) {
           output.value = '';
           btnCopy.disabled = true;

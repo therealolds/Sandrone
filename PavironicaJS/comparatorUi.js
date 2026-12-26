@@ -167,12 +167,30 @@ function dosDateTime(d) {
   };
 }
 
+// Files from different folders can share a name: number the repeated ones (data (2).csv), or
+// extracting the zip would overwrite them. Case is ignored, as Windows and macOS do.
+function uniqueNames(files) {
+  const used = new Set(files.map((f) => f.name.toLowerCase()));
+  const seen = new Set();
+  return files.map(({ name }) => {
+    if (!seen.has(name.toLowerCase())) { seen.add(name.toLowerCase()); return name; }
+    const dot = name.lastIndexOf('.');
+    const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    let n = 2;
+    while (used.has(`${base} (${n})${ext}`.toLowerCase())) n++;
+    const unique = `${base} (${n})${ext}`;
+    used.add(unique.toLowerCase());
+    return unique;
+  });
+}
+
 export function buildZip(files, crcs) {
+  const names = uniqueNames(files);
   const enc = new TextEncoder();
   const parts = [], central = [];
   let offset = 0;
   files.forEach((f, i) => {
-    const name = enc.encode(f.name);
+    const name = enc.encode(names[i]);
     const { time, date } = dosDateTime(new Date(f.lastModified || Date.now()));
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);

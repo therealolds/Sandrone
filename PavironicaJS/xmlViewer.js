@@ -1,88 +1,112 @@
 // XML Viewer helpers (ES module)
+// - parseXmlText: parse with a readable error
 // - formatXml: pretty-print XML
 // - renderXmlTree: render interactive collapsible XML tree
 //   (lines carry data-path like catalog/book[2]/@id; Alt+click a toggle
 //    expands/collapses the whole subtree)
 // - renderXmlTable / setTableViewOpen / toggleTablePath: grouped table view
 
-function parseXml(text, label = 'XML') {
-  const t = (text ?? '').trim();
-  if (!t) return null;
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(t, 'application/xml');
+// Parses XML text: { ok: true, root } or { ok: false, message }.
+export function parseXmlText(text) {
+  const src = String(text ?? '');
+  if (!src.trim()) return { ok: false, message: 'Empty document.' };
+  // The parser rejects blanks before <?xml …?>: move them after it, so that the line numbers in
+  // its error messages still match the editor.
+  const doc = new DOMParser().parseFromString(src.replace(/^(\s+)(<\?xml\s[\s\S]*?\?>)/, '$2$1'), 'application/xml');
   const err = doc.querySelector('parsererror');
-  if (err) {
-    const msg = err.textContent || 'Unknown parse error';
-    throw new Error(`${label} parse error: ${msg.replace(/\s+/g, ' ').trim()}`);
-  }
-  return doc.documentElement; // root element
+  if (err) return { ok: false, message: (err.textContent || 'Invalid XML').replace(/\s+/g, ' ').trim() };
+  return { ok: true, root: doc.documentElement };
 }
 
-function escapeText(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
+// -------- Formatting --------
+// Works on the source text, not on the parsed DOM: comments, CDATA, entities, the declaration
+// and the DOCTYPE are kept exactly as written.
 
-function escapeAttr(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;');
-}
+const XML_TOKENS = new RegExp([
+  '<!--[\\s\\S]*?-->',
+  '<!\\[CDATA\\[[\\s\\S]*?\\]\\]>',
+  '<\\?[\\s\\S]*?\\?>',
+  // DOCTYPE, with its optional [internal subset] (where "]" can also be in comments and strings)
+  '<!DOCTYPE(?:"[^"]*"|\'[^\']*\'|\\[(?:<!--[\\s\\S]*?-->|<\\?[\\s\\S]*?\\?>|"[^"]*"|\'[^\']*\'|<(?!!--|\\?)|[^\\]"\'<])*\\]|[^>\\["\'])*>',
+  '<(?:"[^"]*"|\'[^\']*\'|[^"\'>])*>', // start, end and empty-element tags
+  '[^<]+',
+].join('|'), 'g');
 
-function serializeNode(node, indent, depth) {
-  const pad = indent > 0 ? ' '.repeat(indent * depth) : '';
-  if (node.nodeType === Node.TEXT_NODE) {
-    const txt = (node.nodeValue || '').trim();
-    if (!txt) return '';
-    return pad + escapeText(txt);
-  }
-  if (node.nodeType !== Node.ELEMENT_NODE) return '';
-
-  const tag = node.tagName;
-  const attrs = [];
-  if (node.attributes) {
-    const names = Array.from(node.attributes).map(a => a.name).sort();
-    for (const name of names) {
-      const val = node.getAttribute(name);
-      attrs.push(`${name}="${escapeAttr(val)}"`);
+// Tree of { kind: 'element' | 'text' | 'cdata' | 'other', start, end } spans over well-formed
+// XML; elements also have tag (without the closing "/>" or ">") and children.
+function buildSpans(src) {
+  const top = { children: [] };
+  const stack = [top];
+  for (const m of src.matchAll(XML_TOKENS)) {
+    const token = m[0];
+    const span = { kind: 'other', start: m.index, end: m.index + token.length };
+    const parent = stack[stack.length - 1];
+    if (token[0] !== '<') span.kind = 'text';
+    else if (token.startsWith('<![CDATA[')) span.kind = 'cdata';
+    else if (token[1] === '/') {
+      parent.end = span.end;
+      stack.pop();
+      continue;
+    } else if (token[1] !== '!' && token[1] !== '?') {
+      const empty = token.endsWith('/>');
+      Object.assign(span, { kind: 'element', tag: cleanTag(token.slice(1, empty ? -2 : -1)), children: [] });
+      if (!empty) stack.push(span);
     }
+    parent.children.push(span);
   }
-  const open = attrs.length ? `<${tag} ${attrs.join(' ')}>` : `<${tag}>`;
-  const children = Array.from(node.childNodes);
-  const childParts = [];
-  for (const ch of children) {
-    const s = serializeNode(ch, indent, depth + 1);
-    if (s !== '') childParts.push(s);
+  // Can't happen on well-formed XML. If it does, stop rather than drop part of the document.
+  if (stack.length !== 1 || top.children.some((c) => c.kind === 'text' && src.slice(c.start, c.end).trim())) {
+    throw new Error('This XML can\'t be formatted without changing it.');
   }
+  return top.children;
+}
 
-  if (childParts.length === 0) {
-    return pad + open.replace(/>$/, '/>');
-  }
+// One space between attributes; values, quotes and order don't change.
+function cleanTag(inner) {
+  const name = inner.match(/^[^\s]+/)[0];
+  const attrs = Array.from(inner.slice(name.length).matchAll(/([^\s=]+)\s*=\s*("[^"]*"|'[^']*')/g), (a) => `${a[1]}=${a[2]}`);
+  return [name, ...attrs].join(' ');
+}
 
-  // Inline text-only content
-  const onlyText = childParts.length === 1 && children.length === 1 && children[0].nodeType === Node.TEXT_NODE;
-  if (onlyText || indent === 0) {
-    const inner = childParts.join('');
-    return pad + open + inner.replace(/^\s+|\s+$/g, '') + `</${tag}>`;
-  }
+function formatSpan(src, span, indent, depth) {
+  const pad = ' '.repeat(indent * depth);
+  const raw = src.slice(span.start, span.end);
+  if (span.kind !== 'element') return pad + raw.trim();
+  const { tag, children } = span;
+  const preserve = /\sxml:space=["']preserve["']/.test(tag);
+  const isBlank = (c) => c.kind === 'text' && !src.slice(c.start, c.end).trim();
+  const content = children.filter((c) => !isBlank(c));
 
-  const nl = '\n';
-  const body = childParts.map(s => s).join(nl);
-  return pad + open + nl + body + nl + pad + `</${tag}>`;
+  if (!content.length) {
+    const blank = children.map((c) => src.slice(c.start, c.end)).join('');
+    const keep = blank && (preserve || !/[\r\n]/.test(blank)); // <sep> </sep>: the space is the value
+    return pad + (keep ? `<${tag}>${blank}</${tag.split(' ')[0]}>` : `<${tag}/>`);
+  }
+  // Next to text every blank counts: leave the whole content as it is.
+  if (preserve || content.some((c) => c.kind === 'text' || c.kind === 'cdata')) {
+    const inner = src.slice(children[0].start, children[children.length - 1].end);
+    return `${pad}<${tag}>${inner}</${tag.split(' ')[0]}>`;
+  }
+  const nl = indent > 0 ? '\n' : '';
+  const body = content.map((c) => formatSpan(src, c, indent, depth + 1)).join(nl);
+  return `${pad}<${tag}>${nl}${body}${nl}${pad}</${tag.split(' ')[0]}>`;
 }
 
 export function formatXml(text, indent = 2) {
   const n = Number.isFinite(indent) ? Math.max(0, Math.min(10, Math.floor(indent))) : 2;
-  const root = parseXml(text, 'XML');
-  if (!root) return '';
-  const out = serializeNode(root, n, 0);
-  return out + (n > 0 ? '\n' : '');
+  const src = String(text ?? '').trim();
+  if (!src) return '';
+  const parsed = parseXmlText(text);
+  if (!parsed.ok) throw new Error(`XML parse error: ${parsed.message}`);
+  const parts = buildSpans(src)
+    .filter((c) => c.kind !== 'text')
+    .map((c) => formatSpan(src, c, n, 0));
+  return n > 0 ? parts.join('\n') + '\n' : parts.join('');
 }
 
 // -------- Interactive tree --------
+
+const isTextNode = (n) => n.nodeType === Node.TEXT_NODE || n.nodeType === Node.CDATA_SECTION_NODE;
 
 function setNodeCollapsed(node, collapsed) {
   node.classList.toggle('collapsed', collapsed);
@@ -163,7 +187,7 @@ function createElemNode(elem, path) {
   }
   const tagSeen = new Map();
   for (const ch of elem.childNodes) {
-    if (ch.nodeType === Node.TEXT_NODE) {
+    if (isTextNode(ch)) {
       const t = (ch.nodeValue || '').trim();
       if (!t) continue;
       children.appendChild(createTextLine(t, path));
@@ -212,9 +236,10 @@ export function collapseAll(container) {
 
 // -------- Table view --------
 
-function collectText(node) {
+// Direct text of an element (CDATA included), without its descendants' text.
+export function collectText(node) {
   return Array.from(node.childNodes || [])
-    .filter((n) => n.nodeType === Node.TEXT_NODE)
+    .filter(isTextNode)
     .map((n) => n.nodeValue || '')
     .join('')
     .trim();
@@ -430,4 +455,4 @@ export function toggleTablePath(target, pathInput, open) {
   return nodes;
 }
 
-export default { formatXml, renderXmlTree, expandAll, collapseAll, renderXmlTable, setTableViewOpen, toggleTablePath };
+export default { parseXmlText, formatXml, renderXmlTree, expandAll, collapseAll, renderXmlTable, setTableViewOpen, toggleTablePath };

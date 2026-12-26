@@ -53,7 +53,7 @@
           <label><input type="radio" name="mode" value="full" checked /> full (ignore array order)</label>
           <label><input type="radio" name="mode" value="ordered" /> ordered (preserve array order)</label>
           <label><input type="radio" name="mode" value="exact" /> exact (raw text, byte-for-byte)</label>
-          <span class="help" data-help="• full: structural diff, ignores key order and array order&#10;• ordered: structural diff, keys sorted but array order matters&#10;• exact: are the files identical byte for byte? If not: where the first difference is, plus a line-by-line diff (+ only in B, − only in A)&#10;Format pretty-prints pasted inputs.">?</span>
+          <span class="help" data-help="• full: structural diff, ignores key order and array order. Array items are paired by id or by similarity; [2→5] = item 2 in A, item 5 in B&#10;• ordered: structural diff, ignores key order but array order matters&#10;• exact: are the files identical byte for byte? If not: where the first difference is, plus a line-by-line diff (+ only in B, − only in A)&#10;Format pretty-prints pasted inputs.">?</span>
         </div>
         <button id="btn-compare" class="btn">Compare</button>
         <button id="btn-format" class="btn" title="Prettify both pasted JSON inputs">Format</button>
@@ -117,6 +117,8 @@
 
     <script type="module">
       import { setupComparator } from "../PavironicaJS/comparatorUi.js";
+      import { formatJsonText } from "../PavironicaJS/jsonText.js";
+      import { takeData } from "../PavironicaJS/handoff.js";
 
       const $ = (id) => document.getElementById(id);
       const status = $('status');
@@ -150,13 +152,12 @@
         },
       });
 
-      // Pre-load JSONs injected by the JSON Viewer / JSON Tracker via sessionStorage
-      try {
-        const a = sessionStorage.getItem('pavironica_cmp_a');
-        const b = sessionStorage.getItem('pavironica_cmp_b');
-        if (a !== null) { ui.sides.a.text.value = a; sessionStorage.removeItem('pavironica_cmp_a'); }
-        if (b !== null) { ui.sides.b.text.value = b; sessionStorage.removeItem('pavironica_cmp_b'); }
-      } catch (_) { /* sessionStorage unavailable */ }
+      // JSONs sent by the JSON Viewer / JSON Tracker
+      const incoming = takeData();
+      if (incoming) {
+        ui.sides.a.text.value = incoming.a ?? '';
+        ui.sides.b.text.value = incoming.b ?? '';
+      }
 
       // Format pretty-prints pasted text only: chosen files are never loaded into the page.
       $('btn-format').addEventListener('click', () => {
@@ -166,7 +167,7 @@
           if (side.file) continue;
           const t = side.text.value.trim();
           if (!t) continue;
-          try { side.text.value = JSON.stringify(JSON.parse(t), null, 2); formatted++; }
+          try { side.text.value = formatJsonText(t, 2); formatted++; }
           catch (e) { problems.push(`${name.toUpperCase()}: ${e.message}`); }
         }
         if (problems.length) {
